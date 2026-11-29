@@ -7,6 +7,9 @@ local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 
+--------------------------------------------------------------------
+-- ПРОВЕРКА JOB ID СЕРВЕРА (скрипт не запустится на другом сервере)
+--------------------------------------------------------------------
 local SERVER_ID_URL = "https://raw.githubusercontent.com/XVextom/X/X/ServerId"
 
 local function readServerId()
@@ -40,6 +43,9 @@ if not allowedServerId or allowedServerId == "" or allowedServerId ~= game.JobId
 	return
 end
 
+--------------------------------------------------------------------
+-- НАСТРОЙКИ
+--------------------------------------------------------------------
 local HEIGHT = 68.80830383300781
 local SIZE = 2048
 local THICKNESS = 1
@@ -134,6 +140,9 @@ local flyTween
 local flyRoot
 local built = 0
 
+--------------------------------------------------------------------
+-- ЗАГРУЗОЧНЫЙ ЭКРАН (на весь экран, поверх всего GUI)
+--------------------------------------------------------------------
 local loaderGui
 local loaderGroup
 local loaderFill
@@ -306,7 +315,19 @@ local function jobDone(text)
 	end
 end
 
+--------------------------------------------------------------------
+-- ВЫБОР КОМАНДЫ (всегда Pirates)
+--------------------------------------------------------------------
 local choosingTeam = false
+
+local function hideTeamGui()
+	local gui = player:FindFirstChild("PlayerGui")
+	local main = gui and gui:FindFirstChild("Main")
+	local choose = main and main:FindFirstChild("ChooseTeam")
+	if choose then
+		choose.Visible = false
+	end
+end
 
 local function chooseTeam()
 	if choosingTeam then
@@ -319,24 +340,21 @@ local function chooseTeam()
 
 	if commF then
 		local attempts = 0
-		while attempts < 6 and (not player.Team or player.Team.Name ~= TEAM_NAME) do
+		while attempts < 40 and (not player.Team or player.Team.Name ~= TEAM_NAME) do
 			pcall(function()
 				commF:InvokeServer("SetTeam", TEAM_NAME)
 			end)
 			attempts += 1
+			hideTeamGui()
 			task.wait(1)
 		end
 	end
 
-	local gui = player:FindFirstChild("PlayerGui")
-	local main = gui and gui:FindFirstChild("Main")
-	local choose = main and main:FindFirstChild("ChooseTeam")
-	if choose then
-		choose.Visible = false
-	end
-
+	hideTeamGui()
 	choosingTeam = false
 end
+
+--------------------------------------------------------------------
 
 local function pace()
 	built += 1
@@ -480,25 +498,36 @@ local function waitReady()
 		game.Loaded:Wait()
 	end
 
+	-- выбор команды стартует сразу, не дожидаясь GUI
+	task.spawn(chooseTeam)
+
 	setProgress(0.08, "Loading interface...")
 	local gui = player:WaitForChild("PlayerGui")
-	gui:WaitForChild("Main", READY_TIMEOUT)
 
-	setProgress(0.12, "Selecting team...")
-	chooseTeam()
+	local started = os.clock()
+	while not gui:FindFirstChild("Main") and os.clock() - started < 20 do
+		setProgress(0.08 + 0.04 * math.min((os.clock() - started) / 20, 1), "Loading interface...")
+		task.wait(0.5)
+	end
+
+	setProgress(0.13, "Selecting team...")
+	started = os.clock()
+	while not player.Team and os.clock() - started < 20 do
+		task.wait(0.5)
+	end
 
 	setProgress(0.2, "Waiting for character...")
-	local deadline = os.clock() + READY_TIMEOUT
-
-	while not player.Character and os.clock() < deadline do
+	started = os.clock()
+	while not player.Character and os.clock() - started < 30 do
 		task.wait(0.5)
 	end
 
 	setProgress(0.25, "Loading map...")
 	local last = -1
 	local stable = 0
+	started = os.clock()
 
-	while os.clock() < deadline and stable < 4 do
+	while os.clock() - started < 25 and stable < 4 do
 		local now = #gui:GetDescendants()
 		if now == last and ContentProvider.RequestQueueSize == 0 then
 			stable += 1
@@ -506,7 +535,7 @@ local function waitReady()
 			stable = 0
 		end
 		last = now
-		setProgress(0.25 + 0.25 * (stable / 4), "Loading map...")
+		setProgress(0.25 + 0.25 * math.max(stable / 4, (os.clock() - started) / 25), "Loading map...")
 		task.wait(1)
 	end
 
