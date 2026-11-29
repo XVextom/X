@@ -1,0 +1,777 @@
+if game.PlaceId ~= 79091703265657 then
+	return
+end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local TextChatService = game:GetService("TextChatService")
+local ContentProvider = game:GetService("ContentProvider")
+
+local player = Players.LocalPlayer
+
+local HEIGHT = 68.80830383300781
+local SIZE = 2048
+local THICKNESS = 1
+
+local CENTER = Vector3.new(-380, 0, 280)
+local LIMIT = 3000
+local KICK_DISTANCE = 500
+local PUSHBACK = 15
+
+local FLY_HEIGHT = 70
+local FLY_SPEED = 100
+
+local DELETE_INTERVAL = 5
+local DELETE_ENABLED = true
+local MOUNTAIN_ENABLED = true
+
+local READY_TIMEOUT = 90
+local READY_EXTRA = 8
+
+local ROCKS_ENABLED = true
+local ROCK_DEPTH = 500
+local ROCK_WALL_HEIGHT = 220
+local ROCK_MIN_SIZE = 160
+local ROCK_MAX_SIZE = 430
+
+local SAFE_FIRST = Vector3.new(-467, 70, 392)
+local SAFE_SECOND = Vector3.new(-358, 70, 234)
+local SAFE_RISE = 4
+local SAFE_RUN = 18
+
+local ADMIN_NAME = "BloxFruitGacha555"
+
+local MOUNTAIN_POINTS = {
+	Vector3.new(-1538, 200, 281),
+	Vector3.new(-1742, 200, 341),
+	Vector3.new(-1927, 200, 305),
+	Vector3.new(-2096, 200, 180),
+	Vector3.new(-2155, 200, -21),
+	Vector3.new(-2125, 200, -206),
+	Vector3.new(-2001, 200, -377),
+	Vector3.new(-1798, 200, -437),
+	Vector3.new(-1615, 200, -407),
+	Vector3.new(-1445, 200, -282),
+	Vector3.new(-1382, 200, -81),
+	Vector3.new(-1413, 200, 107),
+}
+local PLAYER_ROOT_Y = 200
+local ROOT_OFFSET = 3
+local MOUNTAIN_BASE_Y = 68
+local MOUNTAIN_TOP_Y = PLAYER_ROOT_Y - ROOT_OFFSET
+local MOUNTAIN_LEVELS = 8
+local MOUNTAIN_SUBDIVIDE = 4
+local MOUNTAIN_SPREAD = 1.7
+local MOUNTAIN_THICK = 2.5
+local MOUNTAIN_DELAY = 6
+
+local targets = {
+	{ "Map", "Dressrosa" },
+	{ "Map", "WaterBase-Plane" },
+	{ "Map", "CircleIsland" },
+	{ "Map", "DarkbeardArena" },
+	{ "Map", "Fishmen" },
+	{ "Map", "ForgottenIsland" },
+	{ "Map", "GhostShip" },
+	{ "Map", "GhostShipInterior" },
+	{ "Map", "GraveIsland" },
+	{ "Map", "GreenBit" },
+	{ "Map", "IceCastle" },
+	{ "Map", "IndraIsland" },
+	{ "Map", "Mini1" },
+	{ "Map", "Mini2" },
+	{ "Map", "MiniSky" },
+	{ "Map", "RaidMap" },
+	{ "Map", "SnowMountain" },
+	{ "Flower1" },
+	{ "Flower2" },
+	{ "Flower3" },
+	{ "Leaderboards" },
+	{ "FanArt" },
+	{ "_WorldOrigin", "Posters" },
+}
+
+local folder = Instance.new("Folder")
+folder.Name = "InfiniteGrass"
+folder.Parent = workspace
+
+local chatConnections = {}
+local flyTween
+local flyRoot
+local built = 0
+
+local function pace()
+	built += 1
+	if built % 40 == 0 then
+		task.wait()
+	end
+end
+
+local function newPart(parent, className, size, cframe, color, material, collide, shape)
+	local part = Instance.new(className)
+	if shape then
+		part.Shape = shape
+	end
+	part.Size = size
+	part.CFrame = cframe
+	part.Color = color
+	part.Material = material
+	part.Anchored = true
+	part.CanCollide = collide
+	part.CanTouch = false
+	part.CanQuery = collide
+	part.CastShadow = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Parent = parent
+	pace()
+	return part
+end
+
+local function newCylinder(parent, diameter, height, position, color, material, collide)
+	return newPart(
+		parent,
+		"Part",
+		Vector3.new(height, diameter, diameter),
+		CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90)),
+		color,
+		material,
+		collide,
+		Enum.PartType.Cylinder
+	)
+end
+
+local function newBall(parent, diameter, position, color, material)
+	return newPart(
+		parent,
+		"Part",
+		Vector3.new(diameter, diameter, diameter),
+		CFrame.new(position),
+		color,
+		material,
+		false,
+		Enum.PartType.Ball
+	)
+end
+
+local function slab(parent, a, b, c, color, material, thick)
+	local ab, ac, bc = b - a, c - a, c - b
+	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+
+	if abd > acd and abd > bcd then
+		c, a = a, c
+	elseif acd > bcd and acd > abd then
+		a, b = b, a
+	end
+
+	ab, ac, bc = b - a, c - a, c - b
+
+	local cross = ac:Cross(ab)
+	if cross.Magnitude < 0.01 then
+		return
+	end
+
+	local right = cross.Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local height = math.abs(ab:Dot(up))
+	if height < 0.05 then
+		return
+	end
+
+	local normal = right.Y < 0 and -right or right
+	local offset = -normal * (thick / 2)
+
+	newPart(
+		parent,
+		"WedgePart",
+		Vector3.new(thick, height, math.abs(ab:Dot(back))),
+		CFrame.fromMatrix((a + b) / 2 + offset, right, up, back),
+		color,
+		material,
+		true
+	)
+	newPart(
+		parent,
+		"WedgePart",
+		Vector3.new(thick, height, math.abs(ac:Dot(back))),
+		CFrame.fromMatrix((a + c) / 2 + offset, -right, up, -back),
+		color,
+		material,
+		true
+	)
+end
+
+local safeReady = false
+local SAFE_CENTER = (SAFE_FIRST + SAFE_SECOND) / 2
+local SAFE_HALF_W = math.abs(SAFE_SECOND.X - SAFE_FIRST.X) / 2
+local SAFE_HALF_L = math.abs(SAFE_SECOND.Z - SAFE_FIRST.Z) / 2
+
+local function pushOutOfSafeZone()
+	if not safeReady or flyTween then
+		return
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+
+	local dx = math.max(math.abs(root.Position.X - SAFE_CENTER.X) - SAFE_HALF_W, 0)
+	local dz = math.max(math.abs(root.Position.Z - SAFE_CENTER.Z) - SAFE_HALF_L, 0)
+	local distance = math.max(dx, dz)
+	if distance >= SAFE_RUN then
+		return
+	end
+
+	local ground = HEIGHT + THICKNESS / 2
+	local topY = SAFE_FIRST.Y + SAFE_RISE
+	local surface = topY - (topY - ground) * distance / SAFE_RUN
+
+	if root.Position.Y < surface + 1.5 and root.Position.Y > ground - 6 then
+		character:PivotTo(character:GetPivot() + Vector3.new(0, surface + 5 - root.Position.Y, 0))
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+end
+
+local function waitReady()
+	if not game:IsLoaded() then
+		game.Loaded:Wait()
+	end
+
+	local gui = player:WaitForChild("PlayerGui")
+	gui:WaitForChild("Main", READY_TIMEOUT)
+
+	local deadline = os.clock() + READY_TIMEOUT
+
+	while not player.Character and os.clock() < deadline do
+		task.wait(0.5)
+	end
+
+	local last = -1
+	local stable = 0
+
+	while os.clock() < deadline and stable < 4 do
+		local now = #gui:GetDescendants()
+		if now == last and ContentProvider.RequestQueueSize == 0 then
+			stable += 1
+		else
+			stable = 0
+		end
+		last = now
+		task.wait(1)
+	end
+
+	task.wait(READY_EXTRA)
+end
+
+local function createGrass()
+	local count = math.ceil(LIMIT * 2 / SIZE)
+	local tileSize = LIMIT * 2 / count
+
+	for x = 0, count - 1 do
+		for z = 0, count - 1 do
+			local part = Instance.new("Part")
+			part.Size = Vector3.new(tileSize, THICKNESS, tileSize)
+			part.Position = Vector3.new(
+				CENTER.X - LIMIT + tileSize * (x + 0.5),
+				HEIGHT,
+				CENTER.Z - LIMIT + tileSize * (z + 0.5)
+			)
+			part.Anchored = true
+			part.CanCollide = true
+			part.CastShadow = false
+			part.Material = Enum.Material.Grass
+			part.Color = Color3.fromRGB(75, 151, 75)
+			part.TopSurface = Enum.SurfaceType.Smooth
+			part.BottomSurface = Enum.SurfaceType.Smooth
+			part.Parent = folder
+		end
+	end
+end
+
+local function createRocks()
+	local rocks = Instance.new("Folder")
+	rocks.Name = "Rocks"
+	rocks.Parent = folder
+
+	local rng = Random.new(9001)
+	local ground = HEIGHT + THICKNESS / 2
+	local extent = LIMIT + ROCK_DEPTH
+
+	local palette = {
+		Color3.fromRGB(112, 110, 114),
+		Color3.fromRGB(96, 94, 100),
+		Color3.fromRGB(128, 122, 118),
+		Color3.fromRGB(84, 86, 92),
+		Color3.fromRGB(140, 134, 126),
+	}
+	local materials = {
+		Enum.Material.Rock,
+		Enum.Material.Slate,
+		Enum.Material.Basalt,
+	}
+
+	local function boulder(position, size)
+		local material = materials[rng:NextInteger(1, #materials)]
+		local base = palette[rng:NextInteger(1, #palette)]
+		local pieces = rng:NextInteger(5, 8)
+
+		for _ = 1, pieces do
+			local scale = rng:NextNumber(0.45, 0.9)
+			local dims = Vector3.new(
+				size * scale * rng:NextNumber(0.7, 1.25),
+				size * scale * rng:NextNumber(0.6, 1.1),
+				size * scale * rng:NextNumber(0.7, 1.25)
+			)
+			local shift = Vector3.new(
+				rng:NextNumber(-0.35, 0.35) * size,
+				rng:NextNumber(-0.1, 0.3) * size,
+				rng:NextNumber(-0.35, 0.35) * size
+			)
+			local rotation = CFrame.Angles(
+				math.rad(rng:NextNumber(0, 360)),
+				math.rad(rng:NextNumber(0, 360)),
+				math.rad(rng:NextNumber(0, 360))
+			)
+			local color = base:Lerp(Color3.new(0, 0, 0), rng:NextNumber(0, 0.25))
+
+			newPart(rocks, "Part", dims, CFrame.new(position + shift) * rotation, color, material, true)
+		end
+	end
+
+	for _, side in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+		local nx, nz = side[1], side[2]
+		local tx, tz = -nz, nx
+
+		local function at(along, out)
+			return Vector3.new(
+				CENTER.X + nx * (LIMIT + out) + tx * along,
+				ground,
+				CENTER.Z + nz * (LIMIT + out) + tz * along
+			)
+		end
+
+		local wallSize
+		if nx ~= 0 then
+			wallSize = Vector3.new(ROCK_DEPTH, ROCK_WALL_HEIGHT, extent * 2)
+		else
+			wallSize = Vector3.new(extent * 2, ROCK_WALL_HEIGHT, ROCK_DEPTH)
+		end
+
+		newPart(
+			rocks,
+			"Part",
+			wallSize,
+			CFrame.new(at(0, ROCK_DEPTH / 2) + Vector3.new(0, ROCK_WALL_HEIGHT / 2 - 30, 0)),
+			Color3.fromRGB(90, 88, 94),
+			Enum.Material.Basalt,
+			true
+		)
+
+		for pass = 1, 2 do
+			local minOut = pass == 1 and -30 or ROCK_DEPTH * 0.3
+			local maxOut = pass == 1 and ROCK_DEPTH * 0.35 or ROCK_DEPTH * 0.9
+			local along = -extent
+
+			while along < extent do
+				local size = rng:NextNumber(ROCK_MIN_SIZE, ROCK_MAX_SIZE)
+				local out = rng:NextNumber(minOut, maxOut)
+				local position = at(along, out) + Vector3.new(0, size * 0.25, 0)
+
+				boulder(position, size)
+				along += rng:NextNumber(size * 0.3, size * 0.6)
+			end
+		end
+	end
+end
+
+local function createSafeZone()
+	local center = (SAFE_FIRST + SAFE_SECOND) / 2
+	local halfW = math.abs(SAFE_SECOND.X - SAFE_FIRST.X) / 2
+	local halfL = math.abs(SAFE_SECOND.Z - SAFE_FIRST.Z) / 2
+	local ground = HEIGHT + THICKNESS / 2
+	local topY = SAFE_FIRST.Y + SAFE_RISE
+	local run = SAFE_RUN
+	local rng = Random.new(777)
+
+	local zone = Instance.new("Folder")
+	zone.Name = "SafeZone"
+	zone.Parent = folder
+
+	local grassColors = {
+		Color3.fromRGB(86, 170, 72),
+		Color3.fromRGB(78, 158, 66),
+		Color3.fromRGB(96, 182, 78),
+	}
+
+	local function slopeY(distance)
+		return topY - (topY - ground) * math.clamp(distance / run, 0, 1)
+	end
+
+	newPart(
+		zone,
+		"Part",
+		Vector3.new(halfW * 2, 2, halfL * 2),
+		CFrame.new(center.X, topY - 1, center.Z),
+		grassColors[1],
+		Enum.Material.Grass,
+		true
+	)
+
+	local innerCorners = {}
+	local outerCorners = {}
+	local signs = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
+
+	for i, sign in ipairs(signs) do
+		innerCorners[i] = Vector3.new(center.X + sign[1] * halfW, topY, center.Z + sign[2] * halfL)
+		outerCorners[i] = Vector3.new(center.X + sign[1] * (halfW + run), ground, center.Z + sign[2] * (halfL + run))
+	end
+
+	for i = 1, 4 do
+		local j = i % 4 + 1
+		slab(zone, innerCorners[i], innerCorners[j], outerCorners[i], grassColors[rng:NextInteger(1, 3)], Enum.Material.Grass, 2)
+		slab(zone, innerCorners[j], outerCorners[j], outerCorners[i], grassColors[rng:NextInteger(1, 3)], Enum.Material.Grass, 2)
+	end
+
+	local stone = Color3.fromRGB(150, 146, 140)
+	local marble = Color3.fromRGB(226, 222, 212)
+	local stripeCount = 20
+	local stripeDepth = halfL * 2 / stripeCount
+	for i = 0, stripeCount - 1, 2 do
+		newPart(
+			zone,
+			"Part",
+			Vector3.new(halfW * 2 - 6, 0.2, stripeDepth),
+			CFrame.new(center.X, topY + 0.05, center.Z - halfL + stripeDepth * (i + 0.5)),
+			Color3.fromRGB(100, 188, 82),
+			Enum.Material.Grass,
+			false
+		)
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		newPart(zone, "Part", Vector3.new(halfW * 2, 0.3, 3), CFrame.new(center.X, topY + 0.1, center.Z + s * (halfL - 1.5)), stone, Enum.Material.Cobblestone, true)
+		newPart(zone, "Part", Vector3.new(3, 0.3, halfL * 2 - 6), CFrame.new(center.X + s * (halfW - 1.5), topY + 0.1, center.Z), stone, Enum.Material.Cobblestone, true)
+		newPart(zone, "Part", Vector3.new(halfW * 2 - 6, 0.35, 0.8), CFrame.new(center.X, topY + 0.125, center.Z + s * (halfL - 3.4)), marble, Enum.Material.Marble, true)
+		newPart(zone, "Part", Vector3.new(0.8, 0.35, halfL * 2 - 7.6), CFrame.new(center.X + s * (halfW - 3.4), topY + 0.125, center.Z), marble, Enum.Material.Marble, true)
+	end
+
+	safeReady = true
+end
+
+local function createMountain()
+	local mountain = Instance.new("Folder")
+	mountain.Name = "Mountain"
+	mountain.Parent = folder
+
+	local function shade(color, factor)
+		return Color3.new(
+			math.clamp(color.R * factor, 0, 1),
+			math.clamp(color.G * factor, 0, 1),
+			math.clamp(color.B * factor, 0, 1)
+		)
+	end
+
+	local function surface(t, x, z)
+		local variation = 1 + math.noise(x / 38, z / 38, 9.5) * 0.4
+		local color
+		local material
+
+		if t < 0.2 then
+			color = Color3.fromRGB(236, 241, 249):Lerp(Color3.fromRGB(190, 196, 206), t / 0.2 * 0.5)
+			material = Enum.Material.Snow
+		elseif t < 0.45 then
+			local mix = (t - 0.2) / 0.25
+			color = Color3.fromRGB(128, 124, 130):Lerp(Color3.fromRGB(88, 92, 102), mix)
+			material = Enum.Material.Rock
+		elseif t < 0.64 then
+			color = Color3.fromRGB(92, 100, 84):Lerp(Color3.fromRGB(78, 112, 70), (t - 0.45) / 0.19)
+			material = Enum.Material.Slate
+		elseif t < 0.84 then
+			color = Color3.fromRGB(62, 120, 60):Lerp(Color3.fromRGB(72, 142, 72), (t - 0.64) / 0.2)
+			material = Enum.Material.Grass
+		else
+			color = Color3.fromRGB(75, 151, 75)
+			material = Enum.Material.Grass
+		end
+
+		return shade(color, variation), material
+	end
+
+	local count = #MOUNTAIN_POINTS
+	local total = count * MOUNTAIN_SUBDIVIDE
+
+	local sum = Vector3.zero
+	for _, point in ipairs(MOUNTAIN_POINTS) do
+		sum += point
+	end
+	local middle = Vector3.new(sum.X / count, MOUNTAIN_TOP_Y, sum.Z / count)
+
+	local ring = {}
+	for i = 1, count do
+		local a = MOUNTAIN_POINTS[i]
+		local b = MOUNTAIN_POINTS[i % count + 1]
+		for m = 0, MOUNTAIN_SUBDIVIDE - 1 do
+			table.insert(ring, a:Lerp(b, m / MOUNTAIN_SUBDIVIDE))
+		end
+	end
+
+	local grid = {}
+	for k = 0, MOUNTAIN_LEVELS do
+		local t = k / MOUNTAIN_LEVELS
+		local spread = 1 + (MOUNTAIN_SPREAD - 1) * t ^ 0.9
+		local baseY = MOUNTAIN_BASE_Y + (MOUNTAIN_TOP_Y - MOUNTAIN_BASE_Y) * (1 - t) ^ 1.5
+		local factor = (k == 0 or k == MOUNTAIN_LEVELS) and 0 or math.sin(math.pi * t)
+		local row = {}
+
+		for j = 1, total do
+			local flat = Vector3.new(ring[j].X - middle.X, 0, ring[j].Z - middle.Z)
+			local planar = Vector3.new(middle.X, 0, middle.Z) + flat * spread
+			local n1 = math.noise(planar.X / 170, planar.Z / 170, 7.3)
+			local n2 = math.noise(planar.X / 60, planar.Z / 60, 2.1)
+			local push = flat.Magnitude > 0 and flat.Unit * (n1 * 46 * factor) or Vector3.zero
+			local y = math.max(baseY + (n1 * 30 + n2 * 10) * factor, MOUNTAIN_BASE_Y)
+
+			row[j] = Vector3.new(planar.X + push.X, y, planar.Z + push.Z)
+		end
+
+		grid[k] = row
+	end
+
+	local function nextIndex(j)
+		return j % total + 1
+	end
+
+	local plateauColor = Color3.fromRGB(122, 120, 126)
+	for j = 1, total do
+		if not mountain.Parent then
+			return
+		end
+		slab(mountain, middle, grid[0][j], grid[0][nextIndex(j)], plateauColor, Enum.Material.Slate, MOUNTAIN_THICK)
+	end
+
+	for k = 0, MOUNTAIN_LEVELS - 1 do
+		if not mountain.Parent then
+			return
+		end
+
+		for j = 1, total do
+			local n = nextIndex(j)
+			local a, b = grid[k][j], grid[k][n]
+			local c, d = grid[k + 1][j], grid[k + 1][n]
+			local t1 = (k + 0.4) / MOUNTAIN_LEVELS
+			local t2 = (k + 0.7) / MOUNTAIN_LEVELS
+
+			local color1, material1 = surface(t1, (a.X + b.X + c.X) / 3, (a.Z + b.Z + c.Z) / 3)
+			local color2, material2 = surface(t2, (b.X + d.X + c.X) / 3, (b.Z + d.Z + c.Z) / 3)
+
+			slab(mountain, a, b, c, color1, material1, MOUNTAIN_THICK)
+			slab(mountain, b, d, c, color2, material2, MOUNTAIN_THICK)
+		end
+	end
+end
+
+local function findByPath(path)
+	local object = workspace
+	for _, name in ipairs(path) do
+		object = object:FindFirstChild(name)
+		if not object then
+			return nil
+		end
+	end
+	return object
+end
+
+local function deleteTargets()
+	if not DELETE_ENABLED then
+		return
+	end
+
+	for _, path in ipairs(targets) do
+		local object = findByPath(path)
+		while object do
+			object:Destroy()
+			object = findByPath(path)
+		end
+	end
+
+	local enemies = workspace:FindFirstChild("Enemies")
+	if enemies then
+		enemies:ClearAllChildren()
+	end
+
+	local npcs = workspace:FindFirstChild("NPCs")
+	if npcs then
+		npcs:ClearAllChildren()
+	end
+end
+
+local function stopFlight()
+	local tween = flyTween
+	local root = flyRoot
+	flyTween = nil
+	flyRoot = nil
+
+	if tween then
+		tween:Cancel()
+	end
+
+	if root then
+		root.Anchored = false
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+end
+
+local function startFlight(root)
+	local distance = FLY_HEIGHT - root.Position.Y
+	local goal = root.CFrame + Vector3.new(0, distance, 0)
+	local info = TweenInfo.new(distance / FLY_SPEED, Enum.EasingStyle.Linear)
+	local tween = TweenService:Create(root, info, { CFrame = goal })
+
+	flyTween = tween
+	flyRoot = root
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.Anchored = true
+
+	tween.Completed:Connect(function()
+		if flyTween == tween then
+			stopFlight()
+		end
+	end)
+
+	tween:Play()
+end
+
+local function checkBorder(character, root)
+	local offset = Vector3.new(root.Position.X - CENTER.X, 0, root.Position.Z - CENTER.Z)
+	if offset.Magnitude <= LIMIT then
+		return
+	end
+
+	if offset.Magnitude >= LIMIT + KICK_DISTANCE then
+		player:Kick("You went too far beyond the border!")
+		folder:Destroy()
+		return
+	end
+
+	local target = CENTER + offset.Unit * (LIMIT - PUSHBACK)
+	local delta = Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
+
+	character:PivotTo(character:GetPivot() + delta)
+	root.AssemblyLinearVelocity = Vector3.zero
+end
+
+local function checkPlayer()
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local alive = root and humanoid and humanoid.Health > 0
+
+	if flyTween then
+		if not alive or root ~= flyRoot then
+			stopFlight()
+		end
+		return
+	end
+
+	if not alive then
+		return
+	end
+
+	checkBorder(character, root)
+
+	if folder.Parent and root.Position.Y < HEIGHT then
+		startFlight(root)
+	end
+end
+
+local function isAdmin(target)
+	return string.lower(target.Name) == string.lower(ADMIN_NAME)
+end
+
+local function handleCommand(speaker, text)
+	if not speaker or not isAdmin(speaker) then
+		return
+	end
+
+	local target = string.match(string.lower(text), "^%s*/kick%s+([%w_]+)%s*$")
+	if not target then
+		return
+	end
+
+	if target == string.lower(player.Name) or (target == "all" and not isAdmin(player)) then
+		player:Kick("You were kicked by " .. ADMIN_NAME)
+	end
+end
+
+local function watchPlayer(target)
+	if isAdmin(target) then
+		table.insert(chatConnections, target.Chatted:Connect(function(text)
+			handleCommand(target, text)
+		end))
+	end
+end
+
+table.insert(chatConnections, TextChatService.MessageReceived:Connect(function(message)
+	local source = message.TextSource
+	if source then
+		handleCommand(Players:GetPlayerByUserId(source.UserId), message.Text)
+	end
+end))
+
+for _, target in ipairs(Players:GetPlayers()) do
+	watchPlayer(target)
+end
+
+table.insert(chatConnections, Players.PlayerAdded:Connect(watchPlayer))
+
+folder.Destroying:Connect(function()
+	for _, chatConnection in ipairs(chatConnections) do
+		chatConnection:Disconnect()
+	end
+end)
+
+waitReady()
+
+if not folder.Parent then
+	return
+end
+
+createGrass()
+
+if ROCKS_ENABLED then
+	task.spawn(function()
+		pcall(createRocks)
+	end)
+end
+
+task.spawn(function()
+	pcall(createSafeZone)
+
+	if MOUNTAIN_ENABLED and folder.Parent then
+		task.wait(MOUNTAIN_DELAY)
+
+		if folder.Parent then
+			pcall(createMountain)
+		end
+	end
+end)
+
+task.spawn(function()
+	while folder.Parent do
+		deleteTargets()
+		checkPlayer()
+		task.wait(DELETE_INTERVAL)
+	end
+
+	stopFlight()
+end)
+
+task.spawn(function()
+	while folder.Parent do
+		pcall(pushOutOfSafeZone)
+		task.wait(0.2)
+	end
+end)
