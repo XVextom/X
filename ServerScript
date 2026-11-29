@@ -2,7 +2,6 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local TextChatService = game:GetService("TextChatService")
 local ContentProvider = game:GetService("ContentProvider")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
 
@@ -24,9 +23,6 @@ local MOUNTAIN_ENABLED = true
 
 local READY_TIMEOUT = 90
 local READY_EXTRA = 8
-local LOADING_MAX = 150
-
-local TEAM_NAME = "Pirates"
 
 local ROCKS_ENABLED = true
 local ROCK_DEPTH = 500
@@ -40,6 +36,9 @@ local SAFE_RISE = 4
 local SAFE_RUN = 18
 
 local ADMIN_NAME = "BloxFruitGacha555"
+
+local LOADING_TEXT = "Loading"
+local LOADING_FADE = 0.6
 
 local MOUNTAIN_POINTS = {
 	Vector3.new(-1538, 200, 281),
@@ -99,140 +98,6 @@ local chatConnections = {}
 local flyTween
 local flyRoot
 local built = 0
-local loadingScreen
-
-local function createLoading()
-	local gui = player:WaitForChild("PlayerGui")
-
-	local screen = Instance.new("ScreenGui")
-	screen.Name = "LoadingScreen"
-	screen.IgnoreGuiInset = true
-	screen.ResetOnSpawn = false
-	screen.DisplayOrder = 2147483647
-	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-
-	local background = Instance.new("Frame")
-	background.Size = UDim2.fromScale(1, 1)
-	background.Position = UDim2.fromScale(0, 0)
-	background.BackgroundColor3 = Color3.new(0, 0, 0)
-	background.BorderSizePixel = 0
-	background.Active = true
-	background.Parent = screen
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.Position = UDim2.fromScale(0, 0)
-	label.BackgroundTransparency = 1
-	label.Text = "Loading"
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextScaled = true
-	label.Font = Enum.Font.GothamBold
-	label.Parent = background
-
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0.3, 0)
-	padding.PaddingBottom = UDim.new(0.3, 0)
-	padding.PaddingLeft = UDim.new(0.2, 0)
-	padding.PaddingRight = UDim.new(0.2, 0)
-	padding.Parent = label
-
-	screen.Parent = gui
-
-	return screen
-end
-
-local function removeLoading()
-	if loadingScreen then
-		loadingScreen:Destroy()
-		loadingScreen = nil
-	end
-end
-
-loadingScreen = createLoading()
-
-task.delay(LOADING_MAX, removeLoading)
-
-local function isOnTeam()
-	return player.Team ~= nil and player.Team.Name == TEAM_NAME
-end
-
-local function invokeTeamRemote()
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	local comm = remotes and remotes:FindFirstChild("CommF_")
-	if not comm then
-		return
-	end
-
-	pcall(function()
-		comm:InvokeServer("SetTeam", TEAM_NAME)
-	end)
-end
-
-local function clickTeamButton()
-	local gui = player:FindFirstChild("PlayerGui")
-	local main = gui and gui:FindFirstChild("Main")
-	local choose = main and main:FindFirstChild("ChooseTeam")
-	if not choose then
-		return
-	end
-
-	local teamFrame = choose:FindFirstChild(TEAM_NAME, true)
-	if not teamFrame then
-		return
-	end
-
-	local buttons = {}
-	if teamFrame:IsA("GuiButton") then
-		table.insert(buttons, teamFrame)
-	end
-	for _, descendant in ipairs(teamFrame:GetDescendants()) do
-		if descendant:IsA("GuiButton") then
-			table.insert(buttons, descendant)
-		end
-	end
-
-	for _, button in ipairs(buttons) do
-		pcall(function()
-			if getconnections then
-				for _, connection in ipairs(getconnections(button.MouseButton1Click)) do
-					connection:Fire()
-				end
-				for _, connection in ipairs(getconnections(button.Activated)) do
-					connection:Fire()
-				end
-				for _, connection in ipairs(getconnections(button.MouseButton1Down)) do
-					connection:Fire()
-				end
-			end
-			if firesignal then
-				firesignal(button.MouseButton1Click)
-				firesignal(button.Activated)
-			end
-		end)
-	end
-end
-
-local function hideTeamMenu()
-	local gui = player:FindFirstChild("PlayerGui")
-	local main = gui and gui:FindFirstChild("Main")
-	local choose = main and main:FindFirstChild("ChooseTeam")
-	if choose then
-		choose.Visible = false
-	end
-end
-
-task.spawn(function()
-	while folder.Parent and not isOnTeam() do
-		task.spawn(invokeTeamRemote)
-		task.spawn(clickTeamButton)
-		task.wait(1)
-	end
-
-	if isOnTeam() then
-		task.wait(1)
-		hideTeamMenu()
-	end
-end)
 
 local function pace()
 	built += 1
@@ -376,14 +241,18 @@ local function waitReady()
 	end
 
 	local gui = player:WaitForChild("PlayerGui")
+	gui:WaitForChild("Main", READY_TIMEOUT)
+
 	local deadline = os.clock() + READY_TIMEOUT
 
-	while not isOnTeam() and os.clock() < deadline do
-		task.wait(0.25)
+	while not player.Character and os.clock() < deadline do
+		task.wait(0.5)
 	end
 
-	while not player.Character and os.clock() < deadline do
-		task.wait(0.25)
+	local character = player.Character
+	if character then
+		character:WaitForChild("HumanoidRootPart", 15)
+		character:WaitForChild("Humanoid", 15)
 	end
 
 	local last = -1
@@ -401,6 +270,72 @@ local function waitReady()
 	end
 
 	task.wait(READY_EXTRA)
+end
+
+local function showLoadingScreen()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "InfiniteGrassLoading"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 2147483647
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local background = Instance.new("Frame")
+	background.Name = "Background"
+	background.Size = UDim2.fromScale(1, 1)
+	background.Position = UDim2.fromScale(0, 0)
+	background.BackgroundColor3 = Color3.new(0, 0, 0)
+	background.BackgroundTransparency = 0
+	background.BorderSizePixel = 0
+	background.Active = true
+	background.Parent = gui
+
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.Size = UDim2.fromScale(1, 1)
+	label.Position = UDim2.fromScale(0, 0)
+	label.BackgroundTransparency = 1
+	label.Text = LOADING_TEXT
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.Parent = background
+
+	local constraint = Instance.new("UITextSizeConstraint")
+	constraint.MaxTextSize = 96
+	constraint.MinTextSize = 24
+	constraint.Parent = label
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0.3, 0)
+	padding.PaddingRight = UDim.new(0.3, 0)
+	padding.PaddingTop = UDim.new(0.42, 0)
+	padding.PaddingBottom = UDim.new(0.42, 0)
+	padding.Parent = label
+
+	task.spawn(function()
+		local step = 0
+		while gui.Parent do
+			label.Text = LOADING_TEXT .. string.rep(".", step % 4)
+			step += 1
+			task.wait(0.4)
+		end
+	end)
+
+	return gui, background, label
+end
+
+local function hideLoadingScreen(gui, background, label)
+	local info = TweenInfo.new(LOADING_FADE, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local fadeBackground = TweenService:Create(background, info, { BackgroundTransparency = 1 })
+	local fadeLabel = TweenService:Create(label, info, { TextTransparency = 1 })
+
+	fadeBackground:Play()
+	fadeLabel:Play()
+	fadeBackground.Completed:Wait()
+
+	gui:Destroy()
 end
 
 local function createGrass()
@@ -542,6 +477,10 @@ local function createSafeZone()
 		Color3.fromRGB(78, 158, 66),
 		Color3.fromRGB(96, 182, 78),
 	}
+
+	local function slopeY(distance)
+		return topY - (topY - ground) * math.clamp(distance / run, 0, 1)
+	end
 
 	newPart(
 		zone,
@@ -868,20 +807,29 @@ end)
 waitReady()
 
 if not folder.Parent then
-	removeLoading()
 	return
 end
+
+local loadingGui, loadingBackground, loadingLabel = showLoadingScreen()
+
+local jobs = {
+	rocks = not ROCKS_ENABLED,
+	safe = false,
+	mountain = not MOUNTAIN_ENABLED,
+}
 
 createGrass()
 
 if ROCKS_ENABLED then
 	task.spawn(function()
 		pcall(createRocks)
+		jobs.rocks = true
 	end)
 end
 
 task.spawn(function()
 	pcall(createSafeZone)
+	jobs.safe = true
 
 	if MOUNTAIN_ENABLED and folder.Parent then
 		task.wait(MOUNTAIN_DELAY)
@@ -890,7 +838,21 @@ task.spawn(function()
 			pcall(createMountain)
 		end
 	end
+
+	jobs.mountain = true
 end)
+
+while folder.Parent and not (jobs.rocks and jobs.safe and jobs.mountain) do
+	task.wait(0.25)
+end
+
+if folder.Parent then
+	pcall(deleteTargets)
+	pcall(checkPlayer)
+	task.wait(1)
+end
+
+hideLoadingScreen(loadingGui, loadingLabel and loadingBackground, loadingLabel)
 
 task.spawn(function()
 	while folder.Parent do
@@ -908,5 +870,3 @@ task.spawn(function()
 		task.wait(0.2)
 	end
 end)
-
-removeLoading()
