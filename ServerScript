@@ -24,9 +24,9 @@ local MOUNTAIN_ENABLED = true
 
 local READY_TIMEOUT = 90
 local READY_EXTRA = 8
+local LOADING_MAX = 150
 
 local TEAM_NAME = "Pirates"
-local TEAM_ATTEMPTS = 20
 
 local ROCKS_ENABLED = true
 local ROCK_DEPTH = 500
@@ -149,6 +149,90 @@ local function removeLoading()
 end
 
 loadingScreen = createLoading()
+
+task.delay(LOADING_MAX, removeLoading)
+
+local function isOnTeam()
+	return player.Team ~= nil and player.Team.Name == TEAM_NAME
+end
+
+local function invokeTeamRemote()
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local comm = remotes and remotes:FindFirstChild("CommF_")
+	if not comm then
+		return
+	end
+
+	pcall(function()
+		comm:InvokeServer("SetTeam", TEAM_NAME)
+	end)
+end
+
+local function clickTeamButton()
+	local gui = player:FindFirstChild("PlayerGui")
+	local main = gui and gui:FindFirstChild("Main")
+	local choose = main and main:FindFirstChild("ChooseTeam")
+	if not choose then
+		return
+	end
+
+	local teamFrame = choose:FindFirstChild(TEAM_NAME, true)
+	if not teamFrame then
+		return
+	end
+
+	local buttons = {}
+	if teamFrame:IsA("GuiButton") then
+		table.insert(buttons, teamFrame)
+	end
+	for _, descendant in ipairs(teamFrame:GetDescendants()) do
+		if descendant:IsA("GuiButton") then
+			table.insert(buttons, descendant)
+		end
+	end
+
+	for _, button in ipairs(buttons) do
+		pcall(function()
+			if getconnections then
+				for _, connection in ipairs(getconnections(button.MouseButton1Click)) do
+					connection:Fire()
+				end
+				for _, connection in ipairs(getconnections(button.Activated)) do
+					connection:Fire()
+				end
+				for _, connection in ipairs(getconnections(button.MouseButton1Down)) do
+					connection:Fire()
+				end
+			end
+			if firesignal then
+				firesignal(button.MouseButton1Click)
+				firesignal(button.Activated)
+			end
+		end)
+	end
+end
+
+local function hideTeamMenu()
+	local gui = player:FindFirstChild("PlayerGui")
+	local main = gui and gui:FindFirstChild("Main")
+	local choose = main and main:FindFirstChild("ChooseTeam")
+	if choose then
+		choose.Visible = false
+	end
+end
+
+task.spawn(function()
+	while folder.Parent and not isOnTeam() do
+		task.spawn(invokeTeamRemote)
+		task.spawn(clickTeamButton)
+		task.wait(1)
+	end
+
+	if isOnTeam() then
+		task.wait(1)
+		hideTeamMenu()
+	end
+end)
 
 local function pace()
 	built += 1
@@ -286,55 +370,20 @@ local function pushOutOfSafeZone()
 	end
 end
 
-local function isOnTeam()
-	return player.Team ~= nil and player.Team.Name == TEAM_NAME
-end
-
-local function ensureTeam()
-	if isOnTeam() then
-		return
-	end
-
-	local remotes = ReplicatedStorage:WaitForChild("Remotes", 30)
-	local comm = remotes and remotes:WaitForChild("CommF_", 30)
-	if not comm then
-		return
-	end
-
-	for _ = 1, TEAM_ATTEMPTS do
-		if isOnTeam() then
-			break
-		end
-
-		pcall(function()
-			comm:InvokeServer("SetTeam", TEAM_NAME)
-		end)
-
-		task.wait(0.5)
-	end
-
-	local gui = player:FindFirstChild("PlayerGui")
-	local main = gui and gui:FindFirstChild("Main")
-	local choose = main and main:FindFirstChild("ChooseTeam")
-	if choose and isOnTeam() then
-		choose.Visible = false
-	end
-end
-
 local function waitReady()
 	if not game:IsLoaded() then
 		game.Loaded:Wait()
 	end
 
 	local gui = player:WaitForChild("PlayerGui")
-	gui:WaitForChild("Main", READY_TIMEOUT)
-
-	ensureTeam()
-
 	local deadline = os.clock() + READY_TIMEOUT
 
+	while not isOnTeam() and os.clock() < deadline do
+		task.wait(0.25)
+	end
+
 	while not player.Character and os.clock() < deadline do
-		task.wait(0.5)
+		task.wait(0.25)
 	end
 
 	local last = -1
@@ -493,10 +542,6 @@ local function createSafeZone()
 		Color3.fromRGB(78, 158, 66),
 		Color3.fromRGB(96, 182, 78),
 	}
-
-	local function slopeY(distance)
-		return topY - (topY - ground) * math.clamp(distance / run, 0, 1)
-	end
 
 	newPart(
 		zone,
