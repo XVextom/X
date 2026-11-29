@@ -141,6 +141,9 @@ local loaderPercent
 local loaderStatus
 local loaderProgress = 0
 local loaderClosed = false
+local loaderStep = ""
+local loaderStart = os.clock()
+local VERSION = "v4"
 
 local function createLoader()
 	local gui = Instance.new("ScreenGui")
@@ -260,7 +263,7 @@ local function setProgress(value, text)
 
 	loaderPercent.Text = string.format("%d%%", math.floor(value * 100 + 0.5))
 	if text then
-		loaderStatus.Text = text
+		loaderStep = text
 	end
 end
 
@@ -292,6 +295,15 @@ end
 
 createLoader()
 setProgress(0.02, "Starting...")
+
+task.spawn(function()
+	while not loaderClosed do
+		pcall(function()
+			loaderStatus.Text = string.format("%s (%ds) %s", loaderStep, math.floor(os.clock() - loaderStart), VERSION)
+		end)
+		task.wait(0.5)
+	end
+end)
 
 task.delay(LOADER_MAX_TIME, closeLoader)
 
@@ -1001,51 +1013,68 @@ folder.Destroying:Connect(function()
 	closeLoader()
 end)
 
-waitReady()
+local buildStarted = false
 
-if not folder.Parent then
-	closeLoader()
-	return
-end
+local function startBuild()
+	if buildStarted then
+		return
+	end
+	buildStarted = true
 
-setProgress(0.62, "Building world...")
-createGrass()
-setProgress(0.65, "Building world...")
+	if not folder.Parent then
+		closeLoader()
+		return
+	end
 
-if ROCKS_ENABLED then
+	setProgress(0.62, "Building world...")
+	createGrass()
+	setProgress(0.65, "Building world...")
+
+	if ROCKS_ENABLED then
+		task.spawn(function()
+			pcall(createRocks)
+			jobDone("Building rocks...")
+		end)
+	end
+
 	task.spawn(function()
-		pcall(createRocks)
-		jobDone("Building rocks...")
+		pcall(createSafeZone)
+		jobDone("Building safe zone...")
+
+		if MOUNTAIN_ENABLED and folder.Parent then
+			task.wait(MOUNTAIN_DELAY)
+
+			if folder.Parent then
+				pcall(createMountain)
+			end
+			jobDone("Building mountain...")
+		end
+	end)
+
+	task.spawn(function()
+		while folder.Parent do
+			pcall(deleteTargets)
+			pcall(checkPlayer)
+			task.wait(DELETE_INTERVAL)
+		end
+
+		stopFlight()
+	end)
+
+	task.spawn(function()
+		while folder.Parent do
+			pcall(pushOutOfSafeZone)
+			task.wait(0.2)
+		end
 	end)
 end
 
 task.spawn(function()
-	pcall(createSafeZone)
-	jobDone("Building safe zone...")
-
-	if MOUNTAIN_ENABLED and folder.Parent then
-		task.wait(MOUNTAIN_DELAY)
-
-		if folder.Parent then
-			pcall(createMountain)
-		end
-		jobDone("Building mountain...")
+	local ok, err = pcall(waitReady)
+	if not ok then
+		warn("[InfiniteGrass] waitReady error: " .. tostring(err))
 	end
+	startBuild()
 end)
 
-task.spawn(function()
-	while folder.Parent do
-		deleteTargets()
-		checkPlayer()
-		task.wait(DELETE_INTERVAL)
-	end
-
-	stopFlight()
-end)
-
-task.spawn(function()
-	while folder.Parent do
-		pcall(pushOutOfSafeZone)
-		task.wait(0.2)
-	end
-end)
+task.delay(60, startBuild)
