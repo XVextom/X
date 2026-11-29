@@ -2,8 +2,43 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local TextChatService = game:GetService("TextChatService")
 local ContentProvider = game:GetService("ContentProvider")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
+
+local SERVER_ID_URL = "https://raw.githubusercontent.com/XVextom/X/X/ServerId"
+
+local function readServerId()
+	local body
+
+	local ok, res = pcall(function()
+		return game:HttpGet(SERVER_ID_URL .. "?t=" .. os.time())
+	end)
+
+	if ok and type(res) == "string" then
+		body = res
+	else
+		local req = (syn and syn.request) or (http and http.request) or http_request or request
+		if req then
+			local ok2, r = pcall(req, { Url = SERVER_ID_URL .. "?t=" .. os.time(), Method = "GET" })
+			if ok2 and type(r) == "table" and type(r.Body) == "string" then
+				body = r.Body
+			end
+		end
+	end
+
+	if not body then
+		return nil
+	end
+
+	return (string.match(body, "^%s*(.-)%s*$"))
+end
+
+local allowedServerId = readServerId()
+if not allowedServerId or allowedServerId == "" or allowedServerId ~= game.JobId then
+	return
+end
 
 local HEIGHT = 68.80830383300781
 local SIZE = 2048
@@ -36,6 +71,9 @@ local SAFE_RISE = 4
 local SAFE_RUN = 18
 
 local ADMIN_NAME = "BloxFruitGacha555"
+
+local TEAM_NAME = "Pirates"
+local LOADER_MAX_TIME = 180
 
 local MOUNTAIN_POINTS = {
 	Vector3.new(-1538, 200, 281),
@@ -95,6 +133,210 @@ local chatConnections = {}
 local flyTween
 local flyRoot
 local built = 0
+
+local loaderGui
+local loaderGroup
+local loaderFill
+local loaderPercent
+local loaderStatus
+local loaderProgress = 0
+local loaderClosed = false
+
+local function createLoader()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "InfiniteGrassLoading"
+	gui.DisplayOrder = 2147483647
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+	local parented = false
+	if gethui then
+		parented = pcall(function()
+			gui.Parent = gethui()
+		end)
+	end
+	if not parented or not gui.Parent then
+		pcall(function()
+			gui.Parent = CoreGui
+		end)
+	end
+	if not gui.Parent then
+		gui.Parent = player:WaitForChild("PlayerGui")
+	end
+
+	local group = Instance.new("CanvasGroup")
+	group.Name = "Root"
+	group.Size = UDim2.fromScale(1, 1)
+	group.Position = UDim2.fromScale(0, 0)
+	group.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+	group.BackgroundTransparency = 0
+	group.BorderSizePixel = 0
+	group.Active = true
+	group.GroupTransparency = 0
+	group.Parent = gui
+
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	title.Position = UDim2.fromScale(0.5, 0.42)
+	title.Size = UDim2.fromOffset(600, 90)
+	title.BackgroundTransparency = 1
+	title.Text = "Loading"
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 64
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.Parent = group
+
+	local barBack = Instance.new("Frame")
+	barBack.Name = "BarBack"
+	barBack.AnchorPoint = Vector2.new(0.5, 0.5)
+	barBack.Position = UDim2.fromScale(0.5, 0.55)
+	barBack.Size = UDim2.new(0.4, 0, 0, 22)
+	barBack.BackgroundColor3 = Color3.fromRGB(35, 38, 50)
+	barBack.BorderSizePixel = 0
+	barBack.Parent = group
+
+	local backCorner = Instance.new("UICorner")
+	backCorner.CornerRadius = UDim.new(1, 0)
+	backCorner.Parent = barBack
+
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(80, 200, 120)
+	fill.BorderSizePixel = 0
+	fill.Parent = barBack
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = fill
+
+	local percent = Instance.new("TextLabel")
+	percent.Name = "Percent"
+	percent.AnchorPoint = Vector2.new(0.5, 0)
+	percent.Position = UDim2.new(0.5, 0, 0.55, 22)
+	percent.Size = UDim2.fromOffset(300, 36)
+	percent.BackgroundTransparency = 1
+	percent.Text = "0%"
+	percent.Font = Enum.Font.GothamMedium
+	percent.TextSize = 26
+	percent.TextColor3 = Color3.fromRGB(220, 224, 235)
+	percent.Parent = group
+
+	local status = Instance.new("TextLabel")
+	status.Name = "Status"
+	status.AnchorPoint = Vector2.new(0.5, 0)
+	status.Position = UDim2.new(0.5, 0, 0.55, 62)
+	status.Size = UDim2.fromOffset(600, 28)
+	status.BackgroundTransparency = 1
+	status.Text = ""
+	status.Font = Enum.Font.Gotham
+	status.TextSize = 18
+	status.TextColor3 = Color3.fromRGB(150, 156, 175)
+	status.Parent = group
+
+	loaderGui = gui
+	loaderGroup = group
+	loaderFill = fill
+	loaderPercent = percent
+	loaderStatus = status
+end
+
+local function setProgress(value, text)
+	if loaderClosed or not loaderGui then
+		return
+	end
+
+	value = math.clamp(value, 0, 1)
+	if value < loaderProgress then
+		value = loaderProgress
+	end
+	loaderProgress = value
+
+	TweenService:Create(loaderFill, TweenInfo.new(0.35, Enum.EasingStyle.Quad), {
+		Size = UDim2.fromScale(value, 1),
+	}):Play()
+
+	loaderPercent.Text = string.format("%d%%", math.floor(value * 100 + 0.5))
+	if text then
+		loaderStatus.Text = text
+	end
+end
+
+local function closeLoader()
+	if loaderClosed then
+		return
+	end
+	loaderClosed = true
+
+	local gui = loaderGui
+	local group = loaderGroup
+	if not gui then
+		return
+	end
+
+	pcall(function()
+		TweenService:Create(loaderFill, TweenInfo.new(0.25), { Size = UDim2.fromScale(1, 1) }):Play()
+		loaderPercent.Text = "100%"
+		loaderStatus.Text = "Done"
+	end)
+
+	task.delay(0.4, function()
+		local tween = TweenService:Create(group, TweenInfo.new(0.6), { GroupTransparency = 1 })
+		tween:Play()
+		tween.Completed:Wait()
+		gui:Destroy()
+	end)
+end
+
+createLoader()
+setProgress(0.02, "Starting...")
+
+task.delay(LOADER_MAX_TIME, closeLoader)
+
+local asyncTotal = 1 + (ROCKS_ENABLED and 1 or 0) + (MOUNTAIN_ENABLED and 1 or 0)
+local asyncDone = 0
+
+local function jobDone(text)
+	asyncDone += 1
+	setProgress(0.65 + 0.35 * (asyncDone / asyncTotal), text)
+	if asyncDone >= asyncTotal then
+		closeLoader()
+	end
+end
+
+local choosingTeam = false
+
+local function chooseTeam()
+	if choosingTeam then
+		return
+	end
+	choosingTeam = true
+
+	local remotes = ReplicatedStorage:WaitForChild("Remotes", 30)
+	local commF = remotes and remotes:WaitForChild("CommF_", 30)
+
+	if commF then
+		local attempts = 0
+		while attempts < 6 and (not player.Team or player.Team.Name ~= TEAM_NAME) do
+			pcall(function()
+				commF:InvokeServer("SetTeam", TEAM_NAME)
+			end)
+			attempts += 1
+			task.wait(1)
+		end
+	end
+
+	local gui = player:FindFirstChild("PlayerGui")
+	local main = gui and gui:FindFirstChild("Main")
+	local choose = main and main:FindFirstChild("ChooseTeam")
+	if choose then
+		choose.Visible = false
+	end
+
+	choosingTeam = false
+end
 
 local function pace()
 	built += 1
@@ -234,18 +476,25 @@ end
 
 local function waitReady()
 	if not game:IsLoaded() then
+		setProgress(0.04, "Loading game...")
 		game.Loaded:Wait()
 	end
 
+	setProgress(0.08, "Loading interface...")
 	local gui = player:WaitForChild("PlayerGui")
 	gui:WaitForChild("Main", READY_TIMEOUT)
 
+	setProgress(0.12, "Selecting team...")
+	chooseTeam()
+
+	setProgress(0.2, "Waiting for character...")
 	local deadline = os.clock() + READY_TIMEOUT
 
 	while not player.Character and os.clock() < deadline do
 		task.wait(0.5)
 	end
 
+	setProgress(0.25, "Loading map...")
 	local last = -1
 	local stable = 0
 
@@ -257,10 +506,14 @@ local function waitReady()
 			stable = 0
 		end
 		last = now
+		setProgress(0.25 + 0.25 * (stable / 4), "Loading map...")
 		task.wait(1)
 	end
 
-	task.wait(READY_EXTRA)
+	for i = 1, READY_EXTRA do
+		setProgress(0.5 + 0.1 * (i / READY_EXTRA), "Finishing up...")
+		task.wait(1)
+	end
 end
 
 local function createGrass()
@@ -660,6 +913,10 @@ local function checkBorder(character, root)
 end
 
 local function checkPlayer()
+	if not player.Team then
+		task.spawn(chooseTeam)
+	end
+
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -727,24 +984,30 @@ folder.Destroying:Connect(function()
 	for _, chatConnection in ipairs(chatConnections) do
 		chatConnection:Disconnect()
 	end
+	closeLoader()
 end)
 
 waitReady()
 
 if not folder.Parent then
+	closeLoader()
 	return
 end
 
+setProgress(0.62, "Building world...")
 createGrass()
+setProgress(0.65, "Building world...")
 
 if ROCKS_ENABLED then
 	task.spawn(function()
 		pcall(createRocks)
+		jobDone("Building rocks...")
 	end)
 end
 
 task.spawn(function()
 	pcall(createSafeZone)
+	jobDone("Building safe zone...")
 
 	if MOUNTAIN_ENABLED and folder.Parent then
 		task.wait(MOUNTAIN_DELAY)
@@ -752,6 +1015,7 @@ task.spawn(function()
 		if folder.Parent then
 			pcall(createMountain)
 		end
+		jobDone("Building mountain...")
 	end
 end)
 
