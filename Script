@@ -1,0 +1,555 @@
+local env = (getgenv and getgenv()) or _G
+
+if env.VextomFarmCleanup then
+	pcall(env.VextomFarmCleanup)
+end
+
+local runService = game:GetService("RunService")
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local players = game:GetService("Players")
+local userInputService = game:GetService("UserInputService")
+local tweenService = game:GetService("TweenService")
+local virtualInputManager = game:GetService("VirtualInputManager")
+
+local netFolder = replicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
+local registerHit = netFolder:WaitForChild("RE/RegisterHit")
+local registerAttack = netFolder:WaitForChild("RE/RegisterAttack")
+local enemiesFolder = workspace:WaitForChild("Enemies")
+local localPlayer = players.LocalPlayer
+
+local IGNORED_NAME = "Blank Buddy"
+local SKILL_INTERVAL = 10
+local HAKI_INTERVAL = 5
+local EQUIP_INTERVAL = 1
+local ITEM_OPTIONS = { "Melee", "Blox Fruit", "Sword", "Gun" }
+
+local state = {
+	Enabled = false,
+	Distance = 150,
+	Interval = 0.1,
+	NearestEnabled = false,
+	Item = ITEM_OPTIONS[1],
+	Speed = 300,
+	Height = 20,
+	DetectDistance = 1000,
+	AutoHaki = false,
+	AutoV4 = false,
+	AutoV3 = false,
+}
+
+local connections = {}
+local lastAttack = 0
+local lastHaki = 0
+local lastV4 = 0
+local lastV3 = 0
+local lastEquip = 0
+
+local function connect(signal, callback)
+	local connection = signal:Connect(callback)
+	table.insert(connections, connection)
+	return connection
+end
+
+local function create(className, properties, children)
+	local instance = Instance.new(className)
+	for key, value in pairs(properties) do
+		instance[key] = value
+	end
+	for _, child in ipairs(children or {}) do
+		child.Parent = instance
+	end
+	return instance
+end
+
+local function corner(radius)
+	return create("UICorner", { CornerRadius = UDim.new(0, radius) })
+end
+
+local function stroke(color, thickness)
+	return create("UIStroke", {
+		Color = color,
+		Thickness = thickness or 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+local function pressKey(keyCode)
+	task.spawn(function()
+		virtualInputManager:SendKeyEvent(true, keyCode, false, game)
+		task.wait(0.05)
+		virtualInputManager:SendKeyEvent(false, keyCode, false, game)
+	end)
+end
+
+local function equipItem(itemType)
+	local character = localPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Tool") and child.ToolTip == itemType then
+			return
+		end
+	end
+
+	local backpack = localPlayer:FindFirstChildOfClass("Backpack")
+	if not backpack then
+		return
+	end
+
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") and tool.ToolTip == itemType then
+			humanoid:EquipTool(tool)
+			return
+		end
+	end
+end
+
+local screenGui = create("ScreenGui", {
+	Name = "VextomFarmScript",
+	ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	IgnoreGuiInset = true,
+})
+
+local parented = false
+if gethui then
+	parented = pcall(function()
+		screenGui.Parent = gethui()
+	end)
+end
+if not parented then
+	parented = pcall(function()
+		screenGui.Parent = game:GetService("CoreGui")
+	end)
+end
+if not parented then
+	screenGui.Parent = localPlayer:WaitForChild("PlayerGui")
+end
+
+local WIDTH = 400
+local HEIGHT = 574
+
+local main = create("Frame", {
+	Name = "Main",
+	Size = UDim2.fromOffset(WIDTH, HEIGHT),
+	Position = UDim2.new(0.5, -WIDTH / 2, 0.5, -HEIGHT / 2),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+	BorderSizePixel = 0,
+	Parent = screenGui,
+}, { corner(14), stroke(Color3.fromRGB(42, 42, 48)) })
+
+local titleBar = create("Frame", {
+	Name = "TitleBar",
+	Size = UDim2.new(1, 0, 0, 40),
+	BackgroundTransparency = 1,
+	Parent = main,
+})
+
+create("TextLabel", {
+	Size = UDim2.new(1, -90, 1, 0),
+	Position = UDim2.fromOffset(16, 0),
+	BackgroundTransparency = 1,
+	Text = "VEXTOM FARM SCRIPT",
+	TextColor3 = Color3.fromRGB(235, 235, 240),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	Parent = titleBar,
+})
+
+local function dot(xOffset)
+	return create("TextButton", {
+		Size = UDim2.fromOffset(14, 14),
+		Position = UDim2.new(1, xOffset, 0.5, -7),
+		BackgroundColor3 = Color3.fromRGB(62, 62, 68),
+		AutoButtonColor = false,
+		Text = "",
+		Parent = titleBar,
+	}, { corner(7) })
+end
+
+local hideDot = dot(-46)
+local closeDot = dot(-26)
+
+for _, button in ipairs({ hideDot, closeDot }) do
+	connect(button.MouseEnter, function()
+		tweenService:Create(button, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(110, 110, 120) }):Play()
+	end)
+	connect(button.MouseLeave, function()
+		tweenService:Create(button, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(62, 62, 68) }):Play()
+	end)
+end
+
+local function makeCard(y, height, title, stateKey)
+	local card = create("Frame", {
+		Size = UDim2.new(1, -32, 0, height),
+		Position = UDim2.fromOffset(16, y),
+		BackgroundColor3 = Color3.fromRGB(19, 19, 22),
+		BorderSizePixel = 0,
+		Parent = main,
+	}, { corner(10), stroke(Color3.fromRGB(38, 38, 44)) })
+
+	create("TextLabel", {
+		Size = UDim2.fromOffset(150, 22),
+		Position = UDim2.fromOffset(16, 12),
+		BackgroundTransparency = 1,
+		Text = title,
+		TextColor3 = Color3.fromRGB(235, 235, 240),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		Parent = card,
+	})
+
+	local track = create("TextButton", {
+		Size = UDim2.fromOffset(46, 24),
+		Position = UDim2.new(1, -62, 0, 11),
+		BackgroundColor3 = Color3.fromRGB(34, 34, 38),
+		AutoButtonColor = false,
+		Text = "",
+		Parent = card,
+	}, { corner(12), stroke(Color3.fromRGB(52, 52, 58)) })
+
+	local knob = create("Frame", {
+		Size = UDim2.fromOffset(18, 18),
+		Position = UDim2.fromOffset(3, 3),
+		BackgroundColor3 = Color3.fromRGB(150, 150, 158),
+		BorderSizePixel = 0,
+		Parent = track,
+	}, { corner(9) })
+
+	local function render()
+		local info = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		if state[stateKey] then
+			tweenService:Create(track, info, { BackgroundColor3 = Color3.fromRGB(120, 120, 130) }):Play()
+			tweenService:Create(knob, info, {
+				Position = UDim2.fromOffset(25, 3),
+				BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			}):Play()
+		else
+			tweenService:Create(track, info, { BackgroundColor3 = Color3.fromRGB(34, 34, 38) }):Play()
+			tweenService:Create(knob, info, {
+				Position = UDim2.fromOffset(3, 3),
+				BackgroundColor3 = Color3.fromRGB(150, 150, 158),
+			}):Play()
+		end
+	end
+
+	connect(track.MouseButton1Click, function()
+		state[stateKey] = not state[stateKey]
+		render()
+	end)
+
+	return card
+end
+
+local function makeRow(card, y, labelText, defaultValue, minValue, onChange)
+	create("TextLabel", {
+		Size = UDim2.fromOffset(70, 30),
+		Position = UDim2.fromOffset(16, y),
+		BackgroundTransparency = 1,
+		Text = labelText,
+		TextColor3 = Color3.fromRGB(130, 130, 138),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		Parent = card,
+	})
+
+	local box = create("TextBox", {
+		Size = UDim2.new(1, -106, 0, 30),
+		Position = UDim2.fromOffset(90, y),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 30),
+		BorderSizePixel = 0,
+		Text = tostring(defaultValue),
+		TextColor3 = Color3.fromRGB(240, 240, 245),
+		PlaceholderText = tostring(defaultValue),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		Parent = card,
+	}, {
+		corner(8),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 12) }),
+	})
+
+	local current = defaultValue
+	connect(box.FocusLost, function()
+		local value = tonumber(box.Text)
+		if value and value >= minValue then
+			current = value
+			onChange(value)
+		end
+		box.Text = tostring(current)
+	end)
+end
+
+local function makeSelectRow(card, y, labelText, options, defaultValue, onChange)
+	create("TextLabel", {
+		Size = UDim2.fromOffset(70, 30),
+		Position = UDim2.fromOffset(16, y),
+		BackgroundTransparency = 1,
+		Text = labelText,
+		TextColor3 = Color3.fromRGB(130, 130, 138),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		Parent = card,
+	})
+
+	local button = create("TextButton", {
+		Size = UDim2.new(1, -106, 0, 30),
+		Position = UDim2.fromOffset(90, y),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 30),
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = defaultValue,
+		TextColor3 = Color3.fromRGB(240, 240, 245),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		Parent = card,
+	}, {
+		corner(8),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 12) }),
+	})
+
+	local index = table.find(options, defaultValue) or 1
+
+	connect(button.MouseEnter, function()
+		tweenService:Create(button, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(34, 34, 38) }):Play()
+	end)
+	connect(button.MouseLeave, function()
+		tweenService:Create(button, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(26, 26, 30) }):Play()
+	end)
+
+	connect(button.MouseButton1Click, function()
+		index = index % #options + 1
+		button.Text = options[index]
+		onChange(options[index])
+	end)
+end
+
+local killauraCard = makeCard(52, 130, "Killaura", "Enabled")
+
+makeRow(killauraCard, 46, "Distance", state.Distance, 1, function(value)
+	state.Distance = value
+end)
+
+makeRow(killauraCard, 84, "Delay", state.Interval, 0.02, function(value)
+	state.Interval = value
+end)
+
+local nearestCard = makeCard(192, 206, "Nearest Npc", "NearestEnabled")
+
+makeSelectRow(nearestCard, 46, "Item", ITEM_OPTIONS, state.Item, function(value)
+	state.Item = value
+	lastEquip = 0
+end)
+
+makeRow(nearestCard, 84, "Detect", state.DetectDistance, 1, function(value)
+	state.DetectDistance = value
+end)
+
+makeRow(nearestCard, 122, "Speed", state.Speed, 1, function(value)
+	state.Speed = value
+end)
+
+makeRow(nearestCard, 160, "Height", state.Height, 0, function(value)
+	state.Height = value
+end)
+
+makeCard(408, 46, "Auto Haki", "AutoHaki")
+makeCard(460, 46, "Auto V4", "AutoV4")
+makeCard(512, 46, "Auto V3", "AutoV3")
+
+local dragging = false
+local dragStart
+local startPos
+
+connect(titleBar.InputBegan, function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = main.Position
+	end
+end)
+
+connect(userInputService.InputChanged, function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		main.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+connect(userInputService.InputEnded, function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+connect(userInputService.InputBegan, function(input)
+	if input.KeyCode == Enum.KeyCode.RightAlt then
+		main.Visible = not main.Visible
+	end
+end)
+
+connect(hideDot.MouseButton1Click, function()
+	main.Visible = false
+end)
+
+local function getNearestEnemy(myPos, maxDistance, ignoredName)
+	local nearest = nil
+	local nearestDist = maxDistance
+
+	for _, model in ipairs(enemiesFolder:GetChildren()) do
+		if model:IsA("Model") and model.Name ~= ignoredName then
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			local rootPart = model:FindFirstChild("HumanoidRootPart")
+			if humanoid and rootPart and humanoid.Health > 0 then
+				local dist = (rootPart.Position - myPos).Magnitude
+				if dist <= nearestDist then
+					nearestDist = dist
+					nearest = rootPart
+				end
+			end
+		end
+	end
+
+	return nearest
+end
+
+connect(runService.Heartbeat, function()
+	if not state.Enabled then
+		return
+	end
+
+	local now = os.clock()
+	if now - lastAttack < state.Interval then
+		return
+	end
+	lastAttack = now
+
+	local myChar = localPlayer.Character
+	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	if not myRoot then
+		return
+	end
+
+	local target = getNearestEnemy(myRoot.Position, state.Distance)
+	if target then
+		registerHit:FireServer(target, {})
+		registerAttack:FireServer(0.125)
+	end
+end)
+
+connect(runService.Heartbeat, function(dt)
+	if not state.NearestEnabled then
+		return
+	end
+
+	local myChar = localPlayer.Character
+	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	if not myRoot then
+		return
+	end
+
+	local target = getNearestEnemy(myRoot.Position, state.DetectDistance, IGNORED_NAME)
+	if not target then
+		return
+	end
+
+	local targetPos = target.Position + Vector3.new(0, state.Height, 0)
+	local offset = targetPos - myRoot.Position
+	local distance = offset.Magnitude
+	local step = state.Speed * dt
+
+	local newPos
+	if distance <= step then
+		newPos = targetPos
+	else
+		newPos = myRoot.Position + offset.Unit * step
+	end
+
+	myRoot.CFrame = CFrame.new(newPos) * myRoot.CFrame.Rotation
+	myRoot.AssemblyLinearVelocity = Vector3.zero
+	myRoot.AssemblyAngularVelocity = Vector3.zero
+end)
+
+connect(runService.Heartbeat, function()
+	if not state.NearestEnabled then
+		lastEquip = 0
+		return
+	end
+
+	local now = os.clock()
+	if now - lastEquip < EQUIP_INTERVAL then
+		return
+	end
+	lastEquip = now
+
+	equipItem(state.Item)
+end)
+
+connect(runService.Heartbeat, function()
+	local now = os.clock()
+
+	if state.AutoHaki then
+		if now - lastHaki >= HAKI_INTERVAL then
+			lastHaki = now
+			local character = localPlayer.Character
+			if character and not character:FindFirstChild("HasBuso") then
+				pressKey(Enum.KeyCode.J)
+			end
+		end
+	else
+		lastHaki = 0
+	end
+
+	if state.AutoV4 then
+		if now - lastV4 >= SKILL_INTERVAL then
+			lastV4 = now
+			pressKey(Enum.KeyCode.Y)
+		end
+	else
+		lastV4 = 0
+	end
+
+	if state.AutoV3 then
+		if now - lastV3 >= SKILL_INTERVAL then
+			lastV3 = now
+			pressKey(Enum.KeyCode.T)
+		end
+	else
+		lastV3 = 0
+	end
+end)
+
+local function cleanup()
+	state.Enabled = false
+	state.NearestEnabled = false
+	state.AutoHaki = false
+	state.AutoV4 = false
+	state.AutoV3 = false
+	for _, connection in ipairs(connections) do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+	if screenGui then
+		screenGui:Destroy()
+	end
+	env.VextomFarmCleanup = nil
+end
+
+connect(closeDot.MouseButton1Click, cleanup)
+
+env.VextomFarmCleanup = cleanup
