@@ -35,7 +35,6 @@ local state = {
 	AutoHaki = false,
 	AutoV4 = false,
 	AutoV3 = false,
-	WaterWalk = false,
 	Noclip = false,
 }
 
@@ -45,8 +44,6 @@ local lastHaki = 0
 local lastV4 = 0
 local lastV3 = 0
 local lastEquip = 0
-local waterActive = false
-local waterOriginal = false
 
 local function connect(signal, callback)
 	local connection = signal:Connect(callback)
@@ -83,11 +80,6 @@ local function pressKey(keyCode)
 		task.wait(0.05)
 		virtualInputManager:SendKeyEvent(false, keyCode, false, game)
 	end)
-end
-
-local function getWaterPlane()
-	local map = workspace:FindFirstChild("Map")
-	return map and map:FindFirstChild("WaterBase-Plane")
 end
 
 local function equipItem(itemType)
@@ -139,7 +131,7 @@ if not parented then
 end
 
 local WIDTH = 400
-local HEIGHT = 678
+local HEIGHT = 626
 
 local main = create("Frame", {
 	Name = "Main",
@@ -375,8 +367,7 @@ end)
 makeCard(408, 46, "Auto Haki", "AutoHaki")
 makeCard(460, 46, "Auto V4", "AutoV4")
 makeCard(512, 46, "Auto V3", "AutoV3")
-makeCard(564, 46, "Water Walk", "WaterWalk")
-makeCard(616, 46, "Noclip", "Noclip")
+makeCard(564, 46, "Noclip", "Noclip")
 
 local dragging = false
 local dragStart
@@ -545,26 +536,6 @@ connect(runService.Heartbeat, function()
 	end
 end)
 
-connect(runService.Heartbeat, function()
-	local plane = getWaterPlane()
-	if not plane then
-		return
-	end
-
-	if state.WaterWalk then
-		if not waterActive then
-			waterOriginal = plane.CanCollide
-			waterActive = true
-		end
-		if not plane.CanCollide then
-			plane.CanCollide = true
-		end
-	elseif waterActive then
-		plane.CanCollide = waterOriginal
-		waterActive = false
-	end
-end)
-
 connect(runService.Stepped, function()
 	if not state.Noclip then
 		return
@@ -588,15 +559,7 @@ local function cleanup()
 	state.AutoHaki = false
 	state.AutoV4 = false
 	state.AutoV3 = false
-	state.WaterWalk = false
 	state.Noclip = false
-	if waterActive then
-		local plane = getWaterPlane()
-		if plane then
-			plane.CanCollide = waterOriginal
-		end
-		waterActive = false
-	end
 	for _, connection in ipairs(connections) do
 		connection:Disconnect()
 	end
