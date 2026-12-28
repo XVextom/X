@@ -1,1 +1,1885 @@
-Script
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
+
+local env = (getgenv and getgenv()) or _G
+
+if env.VextomScript then
+	pcall(env.VextomScript.Destroy)
+	env.VextomScript = nil
+end
+
+if env.VextomPvP then
+	pcall(env.VextomPvP.Destroy)
+	env.VextomPvP = nil
+end
+
+local function safe(callback)
+	return function(...)
+		pcall(callback, ...)
+	end
+end
+
+pcall(function()
+	local connections = {}
+	local function connect(signal, callback)
+		local connection = signal:Connect(safe(callback))
+		table.insert(connections, connection)
+		return connection
+	end
+
+	local function create(className, props)
+		local object = Instance.new(className)
+		for key, value in pairs(props) do
+			if key ~= "Parent" then
+				object[key] = value
+			end
+		end
+		object.Parent = props.Parent
+		return object
+	end
+
+	local function round(object, radius)
+		create("UICorner", { CornerRadius = UDim.new(0, radius), Parent = object })
+	end
+
+	local gui = create("ScreenGui", {
+		Name = "VextomScript",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 999,
+	})
+
+	local ok = pcall(function()
+		gui.Parent = (gethui and gethui()) or CoreGui
+	end)
+	if not ok then
+		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui", 10)
+	end
+
+	local main = create("Frame", {
+		Size = UDim2.fromOffset(636, 340),
+		Position = UDim2.new(0.5, -318, 0.5, -170),
+		BackgroundColor3 = Color3.fromRGB(22, 22, 26),
+		BorderSizePixel = 0,
+		Active = true,
+		Parent = gui,
+	})
+	round(main, 10)
+	create("UIStroke", { Color = Color3.fromRGB(50, 50, 58), Parent = main })
+
+	local topBar = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundTransparency = 1,
+		Active = true,
+		Parent = main,
+	})
+
+	create("TextLabel", {
+		Size = UDim2.new(1, -104, 1, 0),
+		Position = UDim2.fromOffset(14, 0),
+		BackgroundTransparency = 1,
+		Text = "Vextom Script",
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		Parent = topBar,
+	})
+
+	create("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 1, -1),
+		BackgroundColor3 = Color3.fromRGB(45, 45, 52),
+		BorderSizePixel = 0,
+		Parent = topBar,
+	})
+
+	local content = create("Frame", {
+		Name = "Content",
+		Size = UDim2.new(1, 0, 1, -36),
+		Position = UDim2.fromOffset(0, 36),
+		BackgroundTransparency = 1,
+		Parent = main,
+	})
+
+	local localPlayer = Players.LocalPlayer
+	local netFolder = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("Net")
+	local registerHit = netFolder and netFolder:FindFirstChild("RE/RegisterHit")
+	local registerAttack = netFolder and netFolder:FindFirstChild("RE/RegisterAttack")
+
+	task.spawn(safe(function()
+		if not netFolder then
+			local modules = ReplicatedStorage:WaitForChild("Modules", 10)
+			netFolder = modules and modules:WaitForChild("Net", 10)
+		end
+		if netFolder then
+			registerHit = registerHit or netFolder:FindFirstChild("RE/RegisterHit")
+			registerAttack = registerAttack or netFolder:FindFirstChild("RE/RegisterAttack")
+		end
+	end))
+
+	local killauraConfig = {
+		Targets = {
+			Player = false,
+			Npc = false,
+		},
+		Distance = 200,
+		CheckInterval = 0.5,
+		HitInterval = 0.5,
+	}
+
+	local idleBg = Color3.fromRGB(34, 34, 41)
+	local activeBg = Color3.fromRGB(82, 82, 96)
+	local idleStroke = Color3.fromRGB(50, 50, 58)
+	local activeStroke = Color3.fromRGB(115, 115, 130)
+
+	local row = create("Frame", {
+		Size = UDim2.new(1, -32, 0, 48),
+		Position = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 31),
+		BorderSizePixel = 0,
+		Parent = content,
+	})
+	round(row, 8)
+	create("UIStroke", { Color = idleStroke, Parent = row })
+
+	create("TextLabel", {
+		Size = UDim2.new(1, -320, 1, 0),
+		Position = UDim2.fromOffset(14, 0),
+		BackgroundTransparency = 1,
+		Text = "Killaura",
+		TextColor3 = Color3.fromRGB(235, 235, 240),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		Parent = row,
+	})
+
+	local playerModeBtn = create("TextButton", {
+		Size = UDim2.fromOffset(141, 30),
+		Position = UDim2.new(1, -302, 0.5, -15),
+		BackgroundColor3 = idleBg,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "Player",
+		TextColor3 = Color3.fromRGB(190, 190, 202),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		Parent = row,
+	})
+	round(playerModeBtn, 6)
+	local playerStroke = create("UIStroke", { Color = idleStroke, Parent = playerModeBtn })
+
+	local npcModeBtn = create("TextButton", {
+		Size = UDim2.fromOffset(141, 30),
+		Position = UDim2.new(1, -155, 0.5, -15),
+		BackgroundColor3 = idleBg,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "Npc",
+		TextColor3 = Color3.fromRGB(190, 190, 202),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		Parent = row,
+	})
+	round(npcModeBtn, 6)
+	local npcStroke = create("UIStroke", { Color = idleStroke, Parent = npcModeBtn })
+
+	local function refreshModeButtons()
+		local pOn = killauraConfig.Targets.Player
+		local nOn = killauraConfig.Targets.Npc
+
+		playerModeBtn.BackgroundColor3 = pOn and activeBg or idleBg
+		playerModeBtn.TextColor3 = pOn and Color3.fromRGB(245, 245, 250) or Color3.fromRGB(190, 190, 202)
+		playerStroke.Color = pOn and activeStroke or idleStroke
+
+		npcModeBtn.BackgroundColor3 = nOn and activeBg or idleBg
+		npcModeBtn.TextColor3 = nOn and Color3.fromRGB(245, 245, 250) or Color3.fromRGB(190, 190, 202)
+		npcStroke.Color = nOn and activeStroke or idleStroke
+	end
+
+	local lastCheck = 0
+	local lastAttack = 0
+	local cachedTargets = {}
+
+	local function isPlayerCharacter(model)
+		if not model:IsA("Model") or model == localPlayer.Character then
+			return false
+		end
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= localPlayer and player.Character == model then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function collectFromFolder(folder, onlyPlayers, myPos, maxDistance, out)
+		if not folder then
+			return
+		end
+		for _, model in ipairs(folder:GetChildren()) do
+			if model:IsA("Model") and model ~= localPlayer.Character and (not onlyPlayers or isPlayerCharacter(model)) then
+				local humanoid = model:FindFirstChildOfClass("Humanoid")
+				local rootPart = model:FindFirstChild("HumanoidRootPart")
+				if humanoid and rootPart and humanoid.Health > 0 then
+					if (rootPart.Position - myPos).Magnitude <= maxDistance then
+						table.insert(out, rootPart)
+					end
+				end
+			end
+		end
+	end
+
+	local function getTargetsInRange(myPos, maxDistance)
+		local targets = {}
+		if killauraConfig.Targets.Player then
+			collectFromFolder(workspace:FindFirstChild("Characters"), true, myPos, maxDistance, targets)
+		end
+		if killauraConfig.Targets.Npc then
+			collectFromFolder(workspace:FindFirstChild("Enemies"), false, myPos, maxDistance, targets)
+		end
+		return targets
+	end
+
+	local function triggerVisualSwing(character)
+		local tool = character and character:FindFirstChildOfClass("Tool")
+		if tool then
+			pcall(function()
+				tool:Activate()
+			end)
+		end
+	end
+
+	connect(playerModeBtn.MouseButton1Click, function()
+		killauraConfig.Targets.Player = not killauraConfig.Targets.Player
+		lastCheck = 0
+		table.clear(cachedTargets)
+		refreshModeButtons()
+	end)
+
+	connect(npcModeBtn.MouseButton1Click, function()
+		killauraConfig.Targets.Npc = not killauraConfig.Targets.Npc
+		lastCheck = 0
+		table.clear(cachedTargets)
+		refreshModeButtons()
+	end)
+
+	connect(RunService.Heartbeat, function()
+		if not killauraConfig.Targets.Player and not killauraConfig.Targets.Npc then
+			lastCheck = 0
+			table.clear(cachedTargets)
+			return
+		end
+
+		if not registerHit or not registerAttack then
+			return
+		end
+
+		local now = os.clock()
+
+		if now - lastCheck >= killauraConfig.CheckInterval then
+			lastCheck = now
+			local myChar = localPlayer.Character
+			local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+			if myRoot then
+				cachedTargets = getTargetsInRange(myRoot.Position, killauraConfig.Distance)
+			else
+				table.clear(cachedTargets)
+			end
+		end
+
+		if now - lastAttack >= killauraConfig.HitInterval and #cachedTargets > 0 then
+			lastAttack = now
+			local myChar = localPlayer.Character
+			local validTargets = {}
+			for _, target in ipairs(cachedTargets) do
+				if target and target.Parent then
+					local hum = target.Parent:FindFirstChildOfClass("Humanoid")
+					if hum and hum.Health > 0 then
+						table.insert(validTargets, target)
+						pcall(function()
+							registerHit:FireServer(target, {})
+						end)
+					end
+				end
+			end
+			if #validTargets > 0 then
+				triggerVisualSwing(myChar)
+				pcall(function()
+					registerAttack:FireServer(0.125)
+				end)
+			end
+		end
+	end)
+
+	local function Automatically()
+		local autoInterval = 5
+
+		local function pressKey(keyCode)
+			task.spawn(safe(function()
+				pcall(function()
+					local virtualInput = game:GetService("VirtualInputManager")
+					virtualInput:SendKeyEvent(true, keyCode, false, game)
+					task.wait(0.05)
+					virtualInput:SendKeyEvent(false, keyCode, false, game)
+				end)
+			end))
+		end
+
+		local function hasBuso(character)
+			return character:FindFirstChild("Head_BusoLayer1", true) ~= nil
+		end
+
+		local autoActions = {
+			{ Name = "Ability", Key = Enum.KeyCode.T },
+			{ Name = "Awakening", Key = Enum.KeyCode.Y },
+			{
+				Name = "Haki",
+				Key = Enum.KeyCode.J,
+				CanUse = function(character)
+					return not hasBuso(character)
+				end,
+			},
+		}
+
+		local autoRow = create("Frame", {
+			Size = UDim2.new(1, -32, 0, 48),
+			Position = UDim2.fromOffset(16, 72),
+			BackgroundColor3 = Color3.fromRGB(26, 26, 31),
+			BorderSizePixel = 0,
+			Parent = content,
+		})
+		round(autoRow, 8)
+		create("UIStroke", { Color = idleStroke, Parent = autoRow })
+
+		create("TextLabel", {
+			Size = UDim2.new(1, -320, 1, 0),
+			Position = UDim2.fromOffset(14, 0),
+			BackgroundTransparency = 1,
+			Text = "Automatically",
+			TextColor3 = Color3.fromRGB(235, 235, 240),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			Parent = autoRow,
+		})
+
+		for index, action in ipairs(autoActions) do
+			action.Enabled = false
+			action.LastRun = 0
+
+			local actionBtn = create("TextButton", {
+				Size = UDim2.fromOffset(92, 30),
+				Position = UDim2.new(1, -302 + (index - 1) * 98, 0.5, -15),
+				BackgroundColor3 = idleBg,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = action.Name,
+				TextColor3 = Color3.fromRGB(190, 190, 202),
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				Parent = autoRow,
+			})
+			round(actionBtn, 6)
+			local actionStroke = create("UIStroke", { Color = idleStroke, Parent = actionBtn })
+
+			connect(actionBtn.MouseButton1Click, function()
+				action.Enabled = not action.Enabled
+				action.LastRun = 0
+				actionBtn.BackgroundColor3 = action.Enabled and activeBg or idleBg
+				actionBtn.TextColor3 = action.Enabled and Color3.fromRGB(245, 245, 250) or Color3.fromRGB(190, 190, 202)
+				actionStroke.Color = action.Enabled and activeStroke or idleStroke
+			end)
+		end
+
+		connect(RunService.Heartbeat, function()
+			if UserInputService:GetFocusedTextBox() then
+				return
+			end
+
+			local character = localPlayer.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if not humanoid or humanoid.Health <= 0 then
+				return
+			end
+
+			local now = os.clock()
+			for _, action in ipairs(autoActions) do
+				if action.Enabled and now - action.LastRun >= autoInterval then
+					action.LastRun = now
+					if not action.CanUse or action.CanUse(character) then
+						pressKey(action.Key)
+					end
+				end
+			end
+		end)
+	end
+
+	Automatically()
+
+	local travelActive = false
+
+	local function Movement()
+		local flySpeed = 300
+		local walkSpeed = 300
+		local state = { Fly = false, Speed = false, Noclip = false }
+		local flyBody
+		local boosting = false
+		local noclipParts = {}
+
+		local function getCharacter()
+			local character = localPlayer.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if humanoid and root and humanoid.Health > 0 then
+				return character, humanoid, root
+			end
+		end
+
+		local function stopFly()
+			if flyBody then
+				flyBody:Destroy()
+				flyBody = nil
+				local _, _, root = getCharacter()
+				if root then
+					root.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
+		end
+
+		local function stopSpeed()
+			if boosting then
+				boosting = false
+				local _, _, root = getCharacter()
+				if root then
+					root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+				end
+			end
+		end
+
+		local function stopNoclip()
+			for part in pairs(noclipParts) do
+				if part.Parent then
+					part.CanCollide = true
+				end
+			end
+			table.clear(noclipParts)
+		end
+
+		local function isDown(keyCode)
+			return not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(keyCode)
+		end
+
+		local function getFlyDirection()
+			local camera = workspace.CurrentCamera
+			local look = camera.CFrame.LookVector
+			local right = camera.CFrame.RightVector
+			local direction = Vector3.zero
+
+			if isDown(Enum.KeyCode.W) then
+				direction += look
+			end
+			if isDown(Enum.KeyCode.S) then
+				direction -= look
+			end
+			if isDown(Enum.KeyCode.D) then
+				direction += right
+			end
+			if isDown(Enum.KeyCode.A) then
+				direction -= right
+			end
+			if isDown(Enum.KeyCode.Space) then
+				direction += Vector3.yAxis
+			end
+			if isDown(Enum.KeyCode.LeftControl) then
+				direction -= Vector3.yAxis
+			end
+
+			if direction.Magnitude > 0 then
+				return direction.Unit
+			end
+			return Vector3.zero
+		end
+
+		local movementRow = create("Frame", {
+			Size = UDim2.new(1, -32, 0, 48),
+			Position = UDim2.fromOffset(16, 128),
+			BackgroundColor3 = Color3.fromRGB(26, 26, 31),
+			BorderSizePixel = 0,
+			Parent = content,
+		})
+		round(movementRow, 8)
+		create("UIStroke", { Color = idleStroke, Parent = movementRow })
+
+		create("TextLabel", {
+			Size = UDim2.new(1, -320, 1, 0),
+			Position = UDim2.fromOffset(14, 0),
+			BackgroundTransparency = 1,
+			Text = "Movement",
+			TextColor3 = Color3.fromRGB(235, 235, 240),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			Parent = movementRow,
+		})
+
+		for index, name in ipairs({ "Fly", "Speed", "Noclip" }) do
+			local button = create("TextButton", {
+				Size = UDim2.fromOffset(92, 30),
+				Position = UDim2.new(1, -302 + (index - 1) * 98, 0.5, -15),
+				BackgroundColor3 = idleBg,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = name,
+				TextColor3 = Color3.fromRGB(190, 190, 202),
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				Parent = movementRow,
+			})
+			round(button, 6)
+			local stroke = create("UIStroke", { Color = idleStroke, Parent = button })
+
+			connect(button.MouseButton1Click, function()
+				state[name] = not state[name]
+				local on = state[name]
+				button.BackgroundColor3 = on and activeBg or idleBg
+				button.TextColor3 = on and Color3.fromRGB(245, 245, 250) or Color3.fromRGB(190, 190, 202)
+				stroke.Color = on and activeStroke or idleStroke
+
+				if not state.Fly then
+					stopFly()
+				end
+				if not state.Speed then
+					stopSpeed()
+				end
+				if not state.Noclip then
+					stopNoclip()
+				end
+			end)
+		end
+
+		connect(RunService.Stepped, function()
+			local character = localPlayer.Character
+			if not state.Noclip or not character then
+				return
+			end
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide then
+					noclipParts[part] = true
+					part.CanCollide = false
+				end
+			end
+		end)
+
+		connect(RunService.Heartbeat, function()
+			local _, humanoid, root = getCharacter()
+			if not root then
+				return
+			end
+
+			if travelActive then
+				stopFly()
+				return
+			end
+
+			if state.Fly then
+				if not flyBody or flyBody.Parent ~= root then
+					if flyBody then
+						flyBody:Destroy()
+					end
+					flyBody = create("BodyVelocity", {
+						MaxForce = Vector3.new(1e9, 1e9, 1e9),
+						Velocity = Vector3.zero,
+						Parent = root,
+					})
+				end
+				flyBody.Velocity = getFlyDirection() * flySpeed
+			elseif state.Speed then
+				local direction = humanoid.MoveDirection
+				if direction.Magnitude > 0 then
+					boosting = true
+					root.AssemblyLinearVelocity = Vector3.new(
+						direction.X * walkSpeed,
+						root.AssemblyLinearVelocity.Y,
+						direction.Z * walkSpeed
+					)
+				else
+					stopSpeed()
+				end
+			end
+		end)
+
+		return function()
+			state.Fly, state.Speed, state.Noclip = false, false, false
+			stopFly()
+			stopSpeed()
+			stopNoclip()
+		end
+	end
+
+	local stopMovement = Movement()
+
+	local function Item()
+		local equipInterval = 5
+		local lastEquip = 0
+		local selected
+		local buttons = {}
+
+		local items = {
+			{ Name = "Melee", ToolTip = "Melee" },
+			{ Name = "Fruit", ToolTip = "Blox Fruit" },
+			{ Name = "Sword", ToolTip = "Sword" },
+		}
+
+		local itemRow = create("Frame", {
+			Size = UDim2.new(1, -32, 0, 48),
+			Position = UDim2.fromOffset(16, 184),
+			BackgroundColor3 = Color3.fromRGB(26, 26, 31),
+			BorderSizePixel = 0,
+			Parent = content,
+		})
+		round(itemRow, 8)
+		create("UIStroke", { Color = idleStroke, Parent = itemRow })
+
+		create("TextLabel", {
+			Size = UDim2.new(1, -320, 1, 0),
+			Position = UDim2.fromOffset(14, 0),
+			BackgroundTransparency = 1,
+			Text = "Item",
+			TextColor3 = Color3.fromRGB(235, 235, 240),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			Parent = itemRow,
+		})
+
+		for index, item in ipairs(items) do
+			local button = create("TextButton", {
+				Size = UDim2.fromOffset(92, 30),
+				Position = UDim2.new(1, -302 + (index - 1) * 98, 0.5, -15),
+				BackgroundColor3 = idleBg,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = item.Name,
+				TextColor3 = Color3.fromRGB(190, 190, 202),
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				Parent = itemRow,
+			})
+			round(button, 6)
+			local stroke = create("UIStroke", { Color = idleStroke, Parent = button })
+
+			buttons[item] = { Button = button, Stroke = stroke }
+
+			connect(button.MouseButton1Click, function()
+				if selected == item then
+					selected = nil
+				else
+					selected = item
+				end
+				lastEquip = 0
+
+				for other, ui in pairs(buttons) do
+					local on = other == selected
+					ui.Button.BackgroundColor3 = on and activeBg or idleBg
+					ui.Button.TextColor3 = on and Color3.fromRGB(245, 245, 250) or Color3.fromRGB(190, 190, 202)
+					ui.Stroke.Color = on and activeStroke or idleStroke
+				end
+			end)
+		end
+
+		local function findTool(container, toolTip)
+			if not container then
+				return nil
+			end
+			for _, tool in ipairs(container:GetChildren()) do
+				if tool:IsA("Tool") and tool.ToolTip == toolTip then
+					return tool
+				end
+			end
+			return nil
+		end
+
+		connect(RunService.Heartbeat, function()
+			local now = os.clock()
+			if not selected or now - lastEquip < equipInterval then
+				return
+			end
+
+			local character = localPlayer.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if not humanoid or humanoid.Health <= 0 then
+				return
+			end
+
+			if findTool(character, selected.ToolTip) then
+				lastEquip = now
+				return
+			end
+
+			local tool = findTool(localPlayer:FindFirstChildOfClass("Backpack"), selected.ToolTip)
+			if tool then
+				lastEquip = now
+				humanoid:EquipTool(tool)
+			end
+		end)
+	end
+
+	Item()
+
+	local function Travel()
+		local travelSpeed = 200
+		local npcHeight = 20
+		local checkInterval = 0.5
+		local mode
+		local selectedPlayer
+		local useNearest = true
+		local target
+		local lastCheck = 0
+		local noclipParts = {}
+
+		local travelRow = create("Frame", {
+			Size = UDim2.new(1, -32, 0, 48),
+			Position = UDim2.fromOffset(16, 240),
+			BackgroundColor3 = Color3.fromRGB(26, 26, 31),
+			BorderSizePixel = 0,
+			Parent = content,
+		})
+		round(travelRow, 8)
+		create("UIStroke", { Color = idleStroke, Parent = travelRow })
+
+		create("TextLabel", {
+			Size = UDim2.new(1, -320, 1, 0),
+			Position = UDim2.fromOffset(14, 0),
+			BackgroundTransparency = 1,
+			Text = "Travel",
+			TextColor3 = Color3.fromRGB(235, 235, 240),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			Parent = travelRow,
+		})
+
+		local function makeButton(text, position, size, parent)
+			local button = create("TextButton", {
+				Size = size,
+				Position = position,
+				BackgroundColor3 = idleBg,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = text,
+				TextColor3 = Color3.fromRGB(190, 190, 202),
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				Parent = parent,
+			})
+			round(button, 6)
+			local stroke = create("UIStroke", { Color = idleStroke, Parent = button })
+			return button, stroke
+		end
+
+		local function paint(button, stroke, on)
+			button.BackgroundColor3 = on and activeBg or idleBg
+			button.TextColor3 = on and Color3.fromRGB(245, 245, 250) or Color3.fromRGB(190, 190, 202)
+			stroke.Color = on and activeStroke or idleStroke
+		end
+
+		local buttonSize = UDim2.fromOffset(92, 30)
+		local playerBtn, playerBtnStroke = makeButton("Player", UDim2.new(1, -204, 0.5, -15), buttonSize, travelRow)
+		local npcBtn, npcBtnStroke = makeButton("Npc", UDim2.new(1, -106, 0.5, -15), buttonSize, travelRow)
+		local selectBtn, selectStroke = makeButton("", UDim2.new(1, -302, 0.5, -15), buttonSize, travelRow)
+
+		local function addName(button, width)
+			local clip = create("Frame", {
+				Size = UDim2.new(1, -12, 1, 0),
+				Position = UDim2.fromOffset(6, 0),
+				BackgroundTransparency = 1,
+				ClipsDescendants = true,
+				ZIndex = button.ZIndex,
+				Parent = button,
+			})
+			local label = create("TextLabel", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				TextColor3 = button.TextColor3,
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				ZIndex = button.ZIndex,
+				Parent = clip,
+			})
+			return function(text)
+				text = text:sub(1, 1):upper() .. text:sub(2)
+				local textWidth = TextService:GetTextSize(text, 12, Enum.Font.GothamBold, Vector2.new(10000, 30)).X
+				label.TextXAlignment = textWidth > width - 12 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
+				label.Text = text
+			end
+		end
+
+		local setSelectedName = addName(selectBtn, 92)
+		setSelectedName("Nearest")
+
+		local list = create("ScrollingFrame", {
+			Size = UDim2.new(0, 160, 1, 0),
+			Position = UDim2.new(1, 8, 0, 0),
+			BackgroundColor3 = Color3.fromRGB(26, 26, 31),
+			BorderSizePixel = 0,
+			ScrollBarThickness = 3,
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			Visible = false,
+			ZIndex = 10,
+			Parent = main,
+		})
+		round(list, 10)
+		create("UIPadding", {
+			PaddingTop = UDim.new(0, 6),
+			PaddingBottom = UDim.new(0, 6),
+			PaddingLeft = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 6),
+			Parent = list,
+		})
+		create("UIStroke", { Color = idleStroke, Parent = list })
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2), Parent = list })
+
+		local function getRoot(model)
+			if not model or not model.Parent then
+				return nil
+			end
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			local root = model:FindFirstChild("HumanoidRootPart")
+			if humanoid and root and humanoid.Health > 0 then
+				return root
+			end
+			return nil
+		end
+
+		local function getPlayerModels()
+			local models = {}
+			local folder = workspace:FindFirstChild("Characters")
+			if folder then
+				for _, model in ipairs(folder:GetChildren()) do
+					if isPlayerCharacter(model) then
+						table.insert(models, model)
+					end
+				end
+			end
+			table.sort(models, function(a, b)
+				return a.Name:lower() < b.Name:lower()
+			end)
+			return models
+		end
+
+		local function findNearest(models, position)
+			local nearest, nearestDistance = nil, math.huge
+			for _, model in ipairs(models) do
+				local root = getRoot(model)
+				if root then
+					local distance = (root.Position - position).Magnitude
+					if distance < nearestDistance then
+						nearest, nearestDistance = model, distance
+					end
+				end
+			end
+			return nearest
+		end
+
+		local function chooseTarget(position)
+			if mode == "Npc" then
+				local folder = workspace:FindFirstChild("Enemies")
+				return folder and findNearest(folder:GetChildren(), position)
+			end
+			if useNearest then
+				return findNearest(getPlayerModels(), position)
+			end
+			for _, model in ipairs(getPlayerModels()) do
+				if model.Name == selectedPlayer then
+					return model
+				end
+			end
+			return nil
+		end
+
+		local function stopFlight()
+			if travelActive then
+				travelActive = false
+				local character = localPlayer.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				if root then
+					root.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
+			for part in pairs(noclipParts) do
+				if part.Parent then
+					part.CanCollide = true
+				end
+			end
+			table.clear(noclipParts)
+		end
+
+		local function resetTarget()
+			target = nil
+			lastCheck = 0
+			stopFlight()
+		end
+
+		local function addEntry(text, order, on, onClick)
+			local button, stroke = makeButton("", UDim2.new(), UDim2.new(1, 0, 0, 26), list)
+			button.LayoutOrder = order
+			button.ZIndex = 11
+			paint(button, stroke, on)
+			addName(button, 148)(text)
+			button.MouseButton1Click:Connect(safe(onClick))
+		end
+
+		local function rebuildList()
+			local names = {}
+			for _, model in ipairs(getPlayerModels()) do
+				table.insert(names, model.Name)
+			end
+			for _, child in ipairs(list:GetChildren()) do
+				if child:IsA("TextButton") then
+					child:Destroy()
+				end
+			end
+
+			local function choose(name, nearest)
+				selectedPlayer = name
+				useNearest = nearest
+				setSelectedName(nearest and "Nearest" or name)
+				list.Visible = false
+				if mode == "Player" then
+					resetTarget()
+				end
+			end
+
+			addEntry("Nearest", 0, useNearest, function()
+				choose(nil, true)
+			end)
+			for index, name in ipairs(names) do
+				addEntry(name, index, name == selectedPlayer, function()
+					choose(name, false)
+				end)
+			end
+		end
+
+		local function setMode(newMode)
+			mode = newMode
+			resetTarget()
+
+			paint(playerBtn, playerBtnStroke, mode == "Player")
+			paint(npcBtn, npcBtnStroke, mode == "Npc")
+		end
+
+		connect(playerBtn.MouseButton1Click, function()
+			setMode(mode ~= "Player" and "Player" or nil)
+		end)
+
+		connect(npcBtn.MouseButton1Click, function()
+			setMode(mode ~= "Npc" and "Npc" or nil)
+		end)
+
+		connect(selectBtn.MouseButton1Click, function()
+			list.Visible = not list.Visible
+			if list.Visible then
+				rebuildList()
+			end
+		end)
+
+		connect(RunService.Stepped, function()
+			local character = localPlayer.Character
+			if not travelActive or not character then
+				return
+			end
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide then
+					noclipParts[part] = true
+					part.CanCollide = false
+				end
+			end
+		end)
+
+		connect(RunService.Heartbeat, function(deltaTime)
+			local now = os.clock()
+
+			if not mode then
+				return
+			end
+
+			local myRoot = getRoot(localPlayer.Character)
+			if not myRoot then
+				stopFlight()
+				return
+			end
+
+			if now - lastCheck >= checkInterval then
+				lastCheck = now
+				target = chooseTarget(myRoot.Position)
+			end
+
+			local targetRoot = getRoot(target)
+			if not targetRoot then
+				stopFlight()
+				return
+			end
+
+			local goal = targetRoot.Position
+			if mode == "Npc" then
+				goal += Vector3.new(0, npcHeight, 0)
+			end
+
+			travelActive = true
+
+			local humanoid = localPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid.Sit then
+				humanoid.Sit = false
+			end
+
+			local offset = goal - myRoot.Position
+			local position = goal
+			local step = travelSpeed * deltaTime
+			if offset.Magnitude > step then
+				position = myRoot.Position + offset.Unit * step
+			end
+
+			myRoot.CFrame = myRoot.CFrame.Rotation + position
+			myRoot.AssemblyLinearVelocity = Vector3.zero
+		end)
+
+		return function()
+			mode = nil
+			resetTarget()
+		end
+	end
+
+	local stopTravel = Travel()
+
+	local function Explorer(parent)
+		local rgb = Color3.fromRGB
+		local COLORS = {
+			panel = rgb(20, 20, 25),
+			field = rgb(29, 29, 36),
+			stroke = rgb(44, 44, 55),
+			text = rgb(226, 226, 234),
+			dim = rgb(125, 125, 142),
+			select = rgb(40, 45, 78),
+			white = rgb(255, 255, 255),
+		}
+
+		local WIDTH = 320
+		local ROW = 22
+		local STEP = ROW + 1
+		local MAX_ITEMS = 20000
+		local MAX_RESULTS = 5000
+		local SEARCH_BUDGET = 0.012
+		local SEARCH_DELAY = 0.05
+
+		local PROPS = string.split(
+			"Name,Anchored,CanCollide,CanTouch,CanQuery,Massless,Locked,Archivable,"
+				.. "Transparency,Reflectance,Color,BrickColor,Material,Shape,CastShadow,"
+				.. "Size,Position,Orientation,Rotation,CFrame,Pivot,AssemblyLinearVelocity,AssemblyAngularVelocity,"
+				.. "Text,TextColor3,TextSize,Font,TextScaled,TextWrapped,TextTransparency,"
+				.. "TextXAlignment,TextYAlignment,PlaceholderText,RichText,"
+				.. "Visible,BackgroundColor3,BackgroundTransparency,BorderSizePixel,BorderColor3,"
+				.. "AnchorPoint,ZIndex,LayoutOrder,ClipsDescendants,Active,Interactable,"
+				.. "Image,ImageColor3,ImageTransparency,ScaleType,"
+				.. "Enabled,Disabled,RunContext,ResetOnSpawn,DisplayOrder,IgnoreGuiInset,"
+				.. "Value,Health,MaxHealth,WalkSpeed,JumpPower,JumpHeight,HipHeight,"
+				.. "AutoRotate,Sit,PlatformStand,DisplayName,UserId,TeamColor,Neutral,"
+				.. "Brightness,Range,Angle,Shadows,Face,Texture,Intensity,"
+				.. "Volume,SoundId,Looped,Playing,PlaybackSpeed,TimePosition,"
+				.. "FieldOfView,CameraType,ClockTime,TimeOfDay,FogEnd,FogStart,FogColor,"
+				.. "Ambient,OutdoorAmbient,ExposureCompensation,GlobalShadows,Gravity,"
+				.. "Rate,Lifetime,Speed,Duration,Thickness,Radius,Length,Width,Height,"
+				.. "Attachment0,Offset,MaxForce,Force,Torque,Velocity,Responsiveness,"
+				.. "MaxSpeed,MaxTorque,Stiffness,Damping,Capacity,Reach,Distance",
+			","
+		)
+
+		local function make(class, props, parent)
+			local obj = Instance.new(class)
+			for k, v in pairs(props) do
+				obj[k] = v
+			end
+			obj.Parent = parent
+			return obj
+		end
+
+		local function corner(obj, radius)
+			make("UICorner", { CornerRadius = UDim.new(0, radius) }, obj)
+		end
+
+		local function stroke(obj)
+			make("UIStroke", { Color = COLORS.stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
+		end
+
+		local function pad(obj, x)
+			make("UIPadding", { PaddingLeft = UDim.new(0, x), PaddingRight = UDim.new(0, x) }, obj)
+		end
+
+		local gui = make("ScreenGui", {
+			Name = "VextomExplorer",
+			IgnoreGuiInset = true,
+			ResetOnSpawn = false,
+			DisplayOrder = 2147483647,
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		}, parent)
+
+		local root = make("Frame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+		}, gui)
+
+		make("TextButton", {
+			Text = "",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(0, 0),
+			Modal = true,
+		}, root)
+
+		local function panel(parent, pos, size)
+			local frame = make("Frame", {
+				BackgroundColor3 = COLORS.panel,
+				BorderSizePixel = 0,
+				Position = pos,
+				Size = size,
+				Active = true,
+			}, parent)
+			corner(frame, 10)
+			stroke(frame)
+			return frame
+		end
+
+		local function textButton(parent, props)
+			props.BackgroundTransparency = props.BackgroundTransparency or 1
+			props.BorderSizePixel = 0
+			props.AutoButtonColor = false
+			props.Font = props.Font or Enum.Font.Gotham
+			props.TextSize = props.TextSize or 13
+			props.TextColor3 = props.TextColor3 or COLORS.text
+			return make("TextButton", props, parent)
+		end
+
+		local function label(parent, text, pos, size, color, textSize, font)
+			return make("TextLabel", {
+				BackgroundTransparency = 1,
+				Text = text,
+				Position = pos,
+				Size = size,
+				TextColor3 = color,
+				Font = font,
+				TextSize = textSize,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}, parent)
+		end
+
+		local function textBox(parent, props)
+			props.BackgroundColor3 = COLORS.field
+			props.BorderSizePixel = 0
+			props.TextColor3 = COLORS.text
+			props.Font = Enum.Font.Gotham
+			props.TextXAlignment = Enum.TextXAlignment.Left
+			props.ClearTextOnFocus = false
+			local box = make("TextBox", props, parent)
+			corner(box, 6)
+			pad(box, 8)
+			return box
+		end
+
+		local function scroller(parent, pos, size)
+			local texture = "rbxasset://textures/ui/Scroll/scroll-middle.png"
+			return make("ScrollingFrame", {
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				Position = pos,
+				Size = size,
+				ScrollBarThickness = 4,
+				ScrollBarImageColor3 = COLORS.stroke,
+				TopImage = texture,
+				MidImage = texture,
+				BottomImage = texture,
+				CanvasSize = UDim2.new(),
+				ScrollingDirection = Enum.ScrollingDirection.Y,
+				ElasticBehavior = Enum.ElasticBehavior.Never,
+			}, parent)
+		end
+
+		local window = panel(root, UDim2.new(1, -WIDTH - 16, 0, 16), UDim2.new(0, WIDTH, 1, -32))
+		local searchInput = textBox(window, {
+			Position = UDim2.fromOffset(8, 8),
+			Size = UDim2.new(1, -16, 0, 28),
+			Text = "",
+			PlaceholderText = "Search",
+			PlaceholderColor3 = COLORS.dim,
+			TextSize = 14,
+		})
+		stroke(searchInput)
+
+		local list = scroller(window, UDim2.fromOffset(8, 44), UDim2.new(1, -16, 0.55, -50))
+
+		make("Frame", {
+			BackgroundColor3 = COLORS.stroke,
+			BorderSizePixel = 0,
+			Position = UDim2.new(0, 8, 0.55, 0),
+			Size = UDim2.new(1, -16, 0, 1),
+		}, window)
+
+		label(window, "Properties", UDim2.new(0, 16, 0.55, 6), UDim2.new(1, -32, 0, 22), COLORS.dim, 12, Enum.Font.GothamMedium)
+
+		local propList = scroller(window, UDim2.new(0, 8, 0.55, 32), UDim2.new(1, -16, 0.45, -40))
+		propList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, propList)
+
+		local roots = {
+			game:GetService("Workspace"),
+			game:GetService("ReplicatedStorage"),
+			game:GetService("Lighting"),
+			Players,
+		}
+
+		local expanded = {}
+		local items, depths, results, pool = {}, {}, {}, {}
+		local selected = nil
+		local searching = false
+		local searchToken = 0
+		local suppress = false
+		local refreshProps, openMenu, rebuild, draw
+
+		local function esc(s)
+			return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+		end
+
+		local function choose(inst)
+			selected = inst
+			rebuild()
+			refreshProps()
+		end
+
+		local function createRow()
+			local row = {}
+			row.frame = make("Frame", {
+				BackgroundColor3 = COLORS.select,
+				BorderSizePixel = 0,
+				Size = UDim2.new(1, -6, 0, ROW),
+			}, list)
+			corner(row.frame, 4)
+			row.arrow = textButton(row.frame, { Size = UDim2.new(0, 20, 1, 0), TextColor3 = COLORS.dim, TextSize = 14 })
+			row.name = textButton(row.frame, {
+				RichText = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
+			row.arrow.MouseButton1Click:Connect(safe(function()
+				if row.inst then
+					expanded[row.inst] = not expanded[row.inst] or nil
+					rebuild()
+				end
+			end))
+			row.name.MouseButton1Click:Connect(safe(function()
+				if row.inst then
+					choose(row.inst)
+				end
+			end))
+			row.name.MouseButton2Click:Connect(safe(function()
+				if row.inst then
+					openMenu(row.inst)
+				end
+			end))
+			return row
+		end
+
+		function draw()
+			local first = math.floor(list.CanvasPosition.Y / STEP)
+			local needed = math.ceil(list.AbsoluteWindowSize.Y / STEP) + 1
+			for i = #pool + 1, needed do
+				pool[i] = createRow()
+			end
+			for i, row in pool do
+				local index = first + i
+				local inst = i <= needed and items[index] or nil
+				row.inst = inst
+				row.frame.Visible = inst ~= nil
+				if inst then
+					local indent = depths[index] * 14
+					row.frame.Position = UDim2.fromOffset(0, (index - 1) * STEP)
+					row.frame.BackgroundTransparency = inst == selected and 0 or 1
+					row.arrow.Visible = not searching and #inst:GetChildren() > 0
+					row.arrow.Position = UDim2.fromOffset(indent, 0)
+					row.arrow.Text = expanded[inst] and "-" or "+"
+					row.name.Position = UDim2.fromOffset(indent + 20, 0)
+					row.name.Size = UDim2.new(1, -(indent + 20), 1, 0)
+					local text = esc(inst.Name)
+					if searching and inst.Parent then
+						text ..= '  <font color="#6f6f80">' .. esc(inst.Parent:GetFullName()) .. "</font>"
+					end
+					row.name.Text = text
+				end
+			end
+		end
+
+		local function walk(inst, depth)
+			local n = #items + 1
+			if n > MAX_ITEMS then
+				return
+			end
+			items[n], depths[n] = inst, depth
+			if expanded[inst] then
+				for _, child in inst:GetChildren() do
+					walk(child, depth + 1)
+					if #items >= MAX_ITEMS then
+						break
+					end
+				end
+			end
+		end
+
+		function rebuild()
+			table.clear(items)
+			table.clear(depths)
+			if searching then
+				for _, inst in results do
+					if inst.Parent then
+						table.insert(items, inst)
+						table.insert(depths, 0)
+					end
+				end
+			else
+				for _, r in roots do
+					walk(r, 0)
+				end
+			end
+			list.CanvasSize = UDim2.fromOffset(0, #items * STEP)
+			draw()
+		end
+
+		list:GetPropertyChangedSignal("CanvasPosition"):Connect(safe(draw))
+		list:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(safe(draw))
+
+		local lowered = {}
+
+		local function matches(inst, query)
+			local name = inst.Name
+			local lower = lowered[name]
+			if not lower then
+				lower = name:lower()
+				lowered[name] = lower
+			end
+			return string.find(lower, query, 1, true) ~= nil
+		end
+
+		local function runSearch(query, token)
+			table.clear(results)
+			searching = query ~= ""
+			list.CanvasPosition = Vector2.zero
+			if not searching then
+				rebuild()
+				return
+			end
+			local lower = query:lower()
+			local started = os.clock()
+			local shown = -1
+			for _, r in roots do
+				if matches(r, lower) then
+					table.insert(results, r)
+				end
+				for i, inst in r:GetDescendants() do
+					if matches(inst, lower) then
+						table.insert(results, inst)
+						if #results >= MAX_RESULTS then
+							rebuild()
+							return
+						end
+					end
+					if i % 500 == 0 and os.clock() - started > SEARCH_BUDGET then
+						if #results ~= shown then
+							shown = #results
+							rebuild()
+						end
+						task.wait()
+						if token ~= searchToken then
+							return
+						end
+						started = os.clock()
+					end
+				end
+			end
+			rebuild()
+		end
+
+		searchInput:GetPropertyChangedSignal("Text"):Connect(safe(function()
+			if suppress then
+				return
+			end
+			searchToken += 1
+			local token = searchToken
+			task.delay(SEARCH_DELAY, safe(function()
+				if token == searchToken then
+					runSearch(searchInput.Text, token)
+				end
+			end))
+		end))
+
+		local function goTo(inst)
+			searchToken += 1
+			suppress = true
+			searchInput.Text = ""
+			suppress = false
+			searching = false
+			table.clear(results)
+			local p = inst.Parent
+			while p and p ~= game do
+				expanded[p] = true
+				p = p.Parent
+			end
+			choose(inst)
+			local index = table.find(items, inst)
+			if index then
+				list.CanvasPosition = Vector2.new(0, math.max(0, (index - 1) * STEP - 80))
+			end
+		end
+
+		local function segment(name)
+			if name:match("^[%a_][%w_]*$") then
+				return "." .. name
+			end
+			return '["' .. name:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"]'
+		end
+
+		local function buildPath(inst)
+			local parts = {}
+			local cur = inst
+			while cur and cur ~= game do
+				if cur == localPlayer then
+					return "game.Players.LocalPlayer" .. table.concat(parts)
+				elseif cur == localPlayer.Character then
+					return "game.Players.LocalPlayer.Character" .. table.concat(parts)
+				end
+				table.insert(parts, 1, segment(cur.Name))
+				cur = cur.Parent
+			end
+			return "game" .. table.concat(parts)
+		end
+
+		local menuLayer = textButton(root, {
+			Text = "",
+			Size = UDim2.fromScale(1, 1),
+			Visible = false,
+			ZIndex = 50,
+		})
+
+		local menu = panel(menuLayer, UDim2.new(), UDim2.fromOffset(170, 0))
+		menu.ZIndex = 51
+
+		local menuTarget
+		local menuButtons = {}
+
+		local function closeMenu()
+			menuLayer.Visible = false
+			menuTarget = nil
+		end
+
+		menuLayer.MouseButton1Click:Connect(safe(closeMenu))
+		menuLayer.MouseButton2Click:Connect(safe(closeMenu))
+
+		local function menuItem(text, color, callback)
+			local b = textButton(menu, {
+				Text = text,
+				Size = UDim2.new(1, -8, 0, 28),
+				BackgroundColor3 = COLORS.select,
+				TextColor3 = color,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 52,
+			})
+			corner(b, 5)
+			pad(b, 10)
+			b.MouseEnter:Connect(safe(function()
+				b.BackgroundTransparency = 0
+			end))
+			b.MouseLeave:Connect(safe(function()
+				b.BackgroundTransparency = 1
+			end))
+			b.MouseButton1Click:Connect(safe(function()
+				local target = menuTarget
+				closeMenu()
+				if target then
+					callback(target)
+				end
+			end))
+			table.insert(menuButtons, b)
+			return b
+		end
+
+		local goToItem = menuItem("Go to file", COLORS.text, goTo)
+
+		menuItem("Copy path", COLORS.text, function(inst)
+			local setter = setclipboard or toclipboard or (syn and syn.write_clipboard)
+			if setter then
+				pcall(setter, buildPath(inst))
+			end
+		end)
+
+		menuItem("Delete File", COLORS.white, function(inst)
+			if not pcall(inst.Destroy, inst) then
+				pcall(function()
+					inst.Parent = nil
+				end)
+			end
+			if selected == inst then
+				selected = nil
+			end
+			rebuild()
+			refreshProps()
+		end)
+
+		function openMenu(inst)
+			choose(inst)
+			menuTarget = inst
+			goToItem.Visible = searching
+			local count = 0
+			for _, b in menuButtons do
+				b.BackgroundTransparency = 1
+				if b ~= goToItem or searching then
+					b.Position = UDim2.fromOffset(4, 4 + count * 30)
+					count += 1
+				end
+			end
+			local height = count * 30 + 8
+			local mouse = UserInputService:GetMouseLocation()
+			local screen = root.AbsoluteSize
+			menu.Size = UDim2.fromOffset(170, height)
+			menu.Position = UDim2.fromOffset(math.min(mouse.X, screen.X - 180), math.min(mouse.Y, screen.Y - height - 10))
+			menuLayer.Visible = true
+		end
+
+		local function num(n)
+			return (string.format("%.3f", n):gsub("%.?0+$", ""))
+		end
+
+		local function join(...)
+			local parts = { ... }
+			for i, n in parts do
+				parts[i] = num(n)
+			end
+			return table.concat(parts, ", ")
+		end
+
+		local formatters = {
+			string = function(v)
+				return v
+			end,
+			number = num,
+			boolean = function(v)
+				return v and "True" or "False"
+			end,
+			Color3 = function(v)
+				return join(math.round(v.R * 255), math.round(v.G * 255), math.round(v.B * 255))
+			end,
+			Vector3 = function(v)
+				return join(v.X, v.Y, v.Z)
+			end,
+			Vector2 = function(v)
+				return join(v.X, v.Y)
+			end,
+			UDim2 = function(v)
+				return join(v.X.Scale, v.X.Offset, v.Y.Scale, v.Y.Offset)
+			end,
+			UDim = function(v)
+				return join(v.Scale, v.Offset)
+			end,
+			CFrame = function(v)
+				return join(v:GetComponents())
+			end,
+			EnumItem = function(v)
+				return v.Name
+			end,
+			BrickColor = function(v)
+				return v.Name
+			end,
+		}
+
+		local builders = {
+			Color3 = { [3] = function(r, g, b)
+				return rgb(math.clamp(r, 0, 255), math.clamp(g, 0, 255), math.clamp(b, 0, 255))
+			end },
+			Vector3 = { [3] = Vector3.new },
+			Vector2 = { [2] = Vector2.new },
+			UDim2 = { [4] = UDim2.new },
+			UDim = { [2] = UDim.new },
+			CFrame = { [3] = CFrame.new, [12] = CFrame.new },
+		}
+
+		local function parseValue(old, text)
+			local t = typeof(old)
+			if t == "string" then
+				return text
+			elseif t == "number" then
+				return tonumber(text)
+			elseif t == "BrickColor" then
+				return BrickColor.new(text)
+			elseif t == "EnumItem" then
+				for _, item in old.EnumType:GetEnumItems() do
+					if item.Name:lower() == text:lower() then
+						return item
+					end
+				end
+				return nil
+			end
+			local n = {}
+			for part in text:gmatch("[^,%s]+") do
+				local value = tonumber(part)
+				if not value then
+					return nil
+				end
+				table.insert(n, value)
+			end
+			local build = builders[t] and builders[t][#n]
+			return build and build(table.unpack(n))
+		end
+
+		local function read(inst, prop)
+			local ok, value = pcall(function()
+				return inst[prop]
+			end)
+			if ok then
+				return value
+			end
+			return nil
+		end
+
+		local function write(inst, prop, value)
+			pcall(function()
+				inst[prop] = value
+			end)
+		end
+
+		local function addPropRow(inst, prop, value, order)
+			local row = make("Frame", {
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, -6, 0, 26),
+				LayoutOrder = order,
+			}, propList)
+			label(row, prop, UDim2.fromOffset(6, 0), UDim2.new(0.4, -6, 1, 0), COLORS.dim, 13, Enum.Font.Gotham)
+			local pos = UDim2.new(0.4, 0, 0, 2)
+			local size = UDim2.new(0.6, 0, 1, -4)
+
+			if typeof(value) == "boolean" then
+				local b = textButton(row, {
+					Text = formatters.boolean(value),
+					Position = pos,
+					Size = size,
+					BackgroundColor3 = COLORS.field,
+					BackgroundTransparency = 0,
+					TextColor3 = COLORS.white,
+					TextXAlignment = Enum.TextXAlignment.Left,
+				})
+				corner(b, 6)
+				pad(b, 8)
+				b.MouseButton1Click:Connect(safe(function()
+					write(inst, prop, not read(inst, prop))
+					b.Text = formatters.boolean(read(inst, prop))
+				end))
+				return
+			end
+
+			local box = textBox(row, {
+				Position = pos,
+				Size = size,
+				Text = formatters[typeof(value)](value),
+				TextSize = 13,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
+			box.FocusLost:Connect(safe(function()
+				local old = read(inst, prop)
+				if old == nil then
+					return
+				end
+				local ok, new = pcall(parseValue, old, box.Text)
+				if ok and new ~= nil then
+					write(inst, prop, new)
+				end
+				local now = read(inst, prop)
+				if now ~= nil then
+					box.Text = formatters[typeof(now)](now)
+				end
+				if prop == "Name" then
+					draw()
+				end
+			end))
+		end
+
+		function refreshProps()
+			for _, child in propList:GetChildren() do
+				if child:IsA("Frame") then
+					child:Destroy()
+				end
+			end
+			if not selected or not selected.Parent then
+				return
+			end
+			propList.CanvasPosition = Vector2.zero
+			local order = 0
+			for _, prop in PROPS do
+				local value = read(selected, prop)
+				if formatters[typeof(value)] then
+					order += 1
+					addPropRow(selected, prop, value, order)
+				end
+			end
+		end
+
+		gui.Destroying:Connect(safe(function()
+			searchToken += 1
+		end))
+
+		rebuild()
+
+		return {
+			SetVisible = function(visible)
+				gui.Enabled = visible
+				if visible then
+					rebuild()
+					refreshProps()
+				else
+					closeMenu()
+				end
+			end,
+			Destroy = function()
+				gui:Destroy()
+			end,
+		}
+	end
+
+	local function macButton(offsetFromRight, hoverColor, onClick)
+		local color = Color3.fromRGB(42, 42, 50)
+		local button = create("TextButton", {
+			Size = UDim2.fromOffset(16, 16),
+			Position = UDim2.new(1, -offsetFromRight, 0.5, -8),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Parent = topBar,
+		})
+		round(button, 8)
+		connect(button.MouseEnter, function()
+			button.BackgroundColor3 = hoverColor
+		end)
+		connect(button.MouseLeave, function()
+			button.BackgroundColor3 = color
+		end)
+		connect(button.MouseButton1Click, onClick)
+	end
+
+	local openGui = create("ScreenGui", {
+		Name = "VextomOpen",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 2147483647,
+		Parent = gui.Parent,
+	})
+
+	local openButton = create("TextButton", {
+		Size = UDim2.fromOffset(44, 44),
+		Position = UDim2.fromOffset(16, 12),
+		BackgroundColor3 = Color3.fromRGB(22, 22, 26),
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		Parent = openGui,
+	})
+	round(openButton, 22)
+
+	local ring = create("Frame", {
+		Size = UDim2.fromOffset(14, 14),
+		Position = UDim2.new(0.5, -7, 0.5, -7),
+		BackgroundTransparency = 1,
+		Parent = openButton,
+	})
+	round(ring, 7)
+	create("UIStroke", { Color = Color3.fromRGB(235, 235, 240), Thickness = 4, Parent = ring })
+
+	connect(openButton.MouseButton1Click, function()
+		main.Visible = not main.Visible
+	end)
+
+	local explorer
+	local explorerVisible = false
+
+	local function toggleExplorer()
+		explorerVisible = not explorerVisible
+		if explorerVisible and not explorer then
+			explorer = Explorer(gui.Parent)
+		end
+		if explorer then
+			explorer.SetVisible(explorerVisible)
+		end
+	end
+
+	local function destroy()
+		killauraConfig.Targets.Player = false
+		killauraConfig.Targets.Npc = false
+		stopTravel()
+		if explorer then
+			explorer.Destroy()
+			explorer = nil
+		end
+		stopMovement()
+		table.clear(cachedTargets)
+		for _, connection in ipairs(connections) do
+			connection:Disconnect()
+		end
+		table.clear(connections)
+		gui:Destroy()
+		openGui:Destroy()
+	end
+
+	env.VextomScript = { Destroy = destroy }
+
+	macButton(52, Color3.fromRGB(68, 68, 80), toggleExplorer)
+
+	macButton(76, Color3.fromRGB(68, 68, 80), function()
+		main.Visible = false
+	end)
+
+	macButton(28, Color3.fromRGB(68, 68, 80), function()
+		destroy()
+		env.VextomScript = nil
+	end)
+
+	connect(UserInputService.InputBegan, function(input)
+		if input.KeyCode == Enum.KeyCode.RightControl and not UserInputService:GetFocusedTextBox() then
+			main.Visible = not main.Visible
+		end
+	end)
+
+	local dragging, dragStart, startPosition
+
+	connect(topBar.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart = input.Position
+			startPosition = main.Position
+		end
+	end)
+
+	connect(UserInputService.InputChanged, function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - dragStart
+			main.Position = UDim2.new(
+				startPosition.X.Scale, startPosition.X.Offset + delta.X,
+				startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	connect(UserInputService.InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
+end)
